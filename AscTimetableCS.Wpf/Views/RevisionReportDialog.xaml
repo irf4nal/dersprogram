@@ -1,0 +1,239 @@
+﻿<Window x:Class="AscTimetableCS.Wpf.Views.RevisionReportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DagitPro - Program Revizyon &amp; Değişiklik Bildirim Raporu" 
+        Height="720" Width="1050"
+        MinHeight="550" MinWidth="950"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI"
+        Background="#F1F5F9">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#475569"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Üst Header ve Seçici -->
+            <RowDefinition Height="Auto"/> <!-- Özet Metrik Kartları -->
+            <RowDefinition Height="*"/>    <!-- Değişiklik Detayları (Sekmeler) -->
+            <RowDefinition Height="Auto"/> <!-- Alt Eylemler -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. ÜST HEADER & VERSİYON SEÇİCİ -->
+        <Border Grid.Row="0" Background="#1E293B" CornerRadius="8" Padding="16,12" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="📑 DERS PROGRAMI REVİZYON VE DEĞİŞİKLİK RAPORU" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                    <TextBlock Text="Hangi öğretmen ve sınıfların ders saatlerinin değiştiğini nokta atışı listeleyin, veli ve öğretmenlere duyuru metni hazırlayın." Foreground="#94A3B8" FontSize="12" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Kıyaslanacak Versiyon:" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="CmbBaselineSnapshot" Width="250" Padding="8,5" FontSize="12" SelectionChanged="CmbBaselineSnapshot_SelectionChanged"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 2. ÖZET METRİK KARTLARI -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Değişen Öğretmen Sayısı -->
+            <Border Grid.Column="0" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="🔄 Programı Değişen Öğretmen" FontSize="11" Foreground="#991B1B" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TxtAffectedTeachers" Text="--" FontSize="22" FontWeight="Bold" Foreground="#DC2626" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    <TextBlock Text="Yeni Program Verilecek" FontSize="10" Foreground="#F87171" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Değişmeyen Öğretmen Sayısı -->
+            <Border Grid.Column="1" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="✅ Değişmeyen Öğretmen" FontSize="11" Foreground="#065F46" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TxtUnchangedTeachers" Text="--" FontSize="22" FontWeight="Bold" Foreground="#059669" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    <TextBlock Text="Aynı Program Devam Ediyor" FontSize="10" Foreground="#34D399" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Etkilenen Sınıf Sayısı -->
+            <Border Grid.Column="2" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="🏫 Programı Değişen Sınıf" FontSize="11" Foreground="#1E40AF" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TxtAffectedClasses" Text="--" FontSize="22" FontWeight="Bold" Foreground="#2563EB" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    <TextBlock Text="Pano/Veli Bildirimi Gerekli" FontSize="10" Foreground="#60A5FA" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Taşınan Toplam Ders Saati -->
+            <Border Grid.Column="3" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="⏱️ Taşınan Ders Saati" FontSize="11" Foreground="#92400E" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TxtTotalMovedHours" Text="--" FontSize="22" FontWeight="Bold" Foreground="#D97706" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    <TextBlock Text="Saatlik Revizyon Yapıldı" FontSize="10" Foreground="#FBBF24" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 3. DEĞİŞİKLİK DETAYLARI (SEKMELER) -->
+        <Border Grid.Row="2" Background="White" CornerRadius="8" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+            <TabControl BorderThickness="0" Background="Transparent">
+                <!-- SEKME 1: ÖĞRETMEN DEĞİŞİKLİKLERİ -->
+                <TabItem Header="👨‍🏫 Öğretmen Değişiklik Listesi" FontWeight="SemiBold" FontSize="12">
+                    <Grid Margin="0,10,0,0">
+                        <ListBox x:Name="LstTeacherChanges" BorderThickness="0" Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" Grid.Column="0">
+                                                    <TextBlock Text="{Binding TeacherName}" FontWeight="Bold" FontSize="14" Foreground="#0F172A"/>
+                                                    <TextBlock Text="{Binding Branch, StringFormat=' ({0})'}" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                </StackPanel>
+                                                <Border Grid.Column="1" Background="#FEE2E2" CornerRadius="10" Padding="8,3">
+                                                    <TextBlock Text="{Binding ChangeCountText}" FontSize="11" FontWeight="Bold" Foreground="#DC2626"/>
+                                                </Border>
+                                            </Grid>
+
+                                            <!-- Taşınan Dersler Listesi -->
+                                            <ItemsControl ItemsSource="{Binding MovedLessons}" Margin="0,8,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,4">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="🔄 " FontSize="11"/>
+                                                                <TextBlock Text="{Binding ClassName}" FontWeight="Bold" Foreground="#2563EB" Margin="0,0,6,0"/>
+                                                                <TextBlock Text="{Binding SubjectName}" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,10,0"/>
+                                                                <TextBlock Text="{Binding FromTimeStr}" Foreground="#64748B"/>
+                                                                <TextBlock Text="  ➡️  " FontWeight="Bold" Foreground="#DC2626"/>
+                                                                <TextBlock Text="{Binding ToTimeStr}" FontWeight="Bold" Foreground="#059669"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </TabItem>
+
+                <!-- SEKME 2: SINIF DEĞİŞİKLİKLERİ -->
+                <TabItem Header="🏫 Sınıf Değişiklik Listesi" FontWeight="SemiBold" FontSize="12">
+                    <Grid Margin="0,10,0,0">
+                        <ListBox x:Name="LstClassChanges" BorderThickness="0" Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding ClassName, StringFormat='{}{0} Sınıfı'}" FontWeight="Bold" FontSize="14" Foreground="#0F172A"/>
+                                                <Border Grid.Column="1" Background="#DBEAFE" CornerRadius="10" Padding="8,3">
+                                                    <TextBlock Text="{Binding ChangeCountText}" FontSize="11" FontWeight="Bold" Foreground="#1D4ED8"/>
+                                                </Border>
+                                            </Grid>
+
+                                            <ItemsControl ItemsSource="{Binding MovedLessons}" Margin="0,8,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,4">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="📚 " FontSize="11"/>
+                                                                <TextBlock Text="{Binding SubjectName}" FontWeight="Bold" Foreground="#2563EB" Margin="0,0,6,0"/>
+                                                                <TextBlock Text="{Binding TeacherName, StringFormat='({0})'}" Foreground="#64748B" Margin="0,0,10,0"/>
+                                                                <TextBlock Text="{Binding FromTimeStr}" Foreground="#64748B"/>
+                                                                <TextBlock Text="  ➡️  " FontWeight="Bold" Foreground="#DC2626"/>
+                                                                <TextBlock Text="{Binding ToTimeStr}" FontWeight="Bold" Foreground="#059669"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </TabItem>
+
+                <!-- SEKME 3: WHATSAPP DUYURUSU -->
+                <TabItem Header="📢 WhatsApp Duyuru Metni" FontWeight="SemiBold" FontSize="12">
+                    <Grid Margin="0,10,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBox x:Name="TxtWhatsAppMessage" Grid.Row="0" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Padding="12" Background="#F8FAFC" BorderBrush="#CBD5E1"/>
+
+                        <Button Grid.Row="1" Content="📋 Metni Panoya Kopyala (WhatsApp İçin)" Style="{StaticResource SuccessBtn}" Background="#7C3AED" Click="BtnCopyWhatsAppMessage_Click" Margin="0,10,0,0" Padding="14,9" HorizontalAlignment="Right"/>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Border>
+
+        <!-- 4. ALT EYLEMLER -->
+        <Border Grid.Row="3" Margin="0,12,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="📋 WhatsApp Metnini Kopyala" Style="{StaticResource SuccessBtn}" Background="#7C3AED" Click="BtnCopyWhatsAppMessage_Click" Margin="0,0,8,0" Padding="14,8"/>
+                <Button Content="Kapat" Style="{StaticResource SecondaryBtn}" Click="BtnClose_Click" Padding="14,8"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

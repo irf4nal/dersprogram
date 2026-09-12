@@ -1,0 +1,156 @@
+<Application x:Class="AscTimetableCS.Wpf.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:AscTimetableCS.Wpf"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <!-- Global Renk Paleti -->
+        <SolidColorBrush x:Key="AppTextPrimary" Color="#0F172A"/>
+        <SolidColorBrush x:Key="AppTextSecondary" Color="#475569"/>
+        <SolidColorBrush x:Key="AppBorderBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="AppInputBg" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="AppPrimaryBlue" Color="#2563EB"/>
+
+        <!-- TextBlock Varsayılan Stili: Asla açık renk tema ile beyaz metin kaybolması yaşanmaz -->
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+        </Style>
+
+        <!-- Global Buton Stili: Buton içindeki tüm metinlerin (TextBlock) butonun Foreground değerini (varsayılan olarak Beyaz / Açık renk) almasını sağlar -->
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                BorderBrush="{TemplateBinding BorderBrush}" 
+                                BorderThickness="{TemplateBinding BorderThickness}" 
+                                CornerRadius="6" 
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" 
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TextBox Varsayılan Stili -->
+        <Style TargetType="TextBox">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="Background" Value="{StaticResource AppInputBg}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CaretBrush" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- ComboBox Varsayılan Stili -->
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="Background" Value="{StaticResource AppInputBg}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- ComboBoxItem Stili -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="Background" Value="{StaticResource AppInputBg}"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Style.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                    <Setter Property="Background" Value="#E2E8F0"/>
+                    <Setter Property="Foreground" Value="#0F172A"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- DataGrid Varsayılan Stili -->
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="RowBackground" Value="#FFFFFF"/>
+            <Setter Property="AlternatingRowBackground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppBorderBrush}"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#E2E8F0"/>
+            <Setter Property="VerticalGridLinesBrush" Value="#E2E8F0"/>
+        </Style>
+
+        <!-- DataGridCell Stili -->
+        <Style TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#DBEAFE"/>
+                    <Setter Property="Foreground" Value="#1E3A8A"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- DataGridColumnHeader Stili -->
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#F1F5F9"/>
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="8,8"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+
+        <!-- DataGridRow Stili -->
+        <Style TargetType="DataGridRow">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="Height" Value="36"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#DBEAFE"/>
+                    <Setter Property="Foreground" Value="#1E3A8A"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ListBox & ListBoxItem Stili -->
+        <Style TargetType="ListBox">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppBorderBrush}"/>
+        </Style>
+        <Style TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+
+        <!-- CheckBox Stili -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- TabItem Stili -->
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource AppTextPrimary}"/>
+        </Style>
+    </Application.Resources>
+</Application>

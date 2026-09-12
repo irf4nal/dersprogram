@@ -1,0 +1,135 @@
+﻿<Window x:Class="AscTimetableCS.Wpf.Views.PrintReportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DagitPro - Ders Programı Yazdırma ve Çarşaf Liste Merkezi" 
+        Height="820" Width="1320"
+        MinHeight="620" MinWidth="1000"
+        WindowState="Maximized"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI"
+        Background="#F1F5F9">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#475569"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Üst Kontrol Paneli -->
+            <RowDefinition Height="*"/>    <!-- Çıktı / Önizleme Alanı -->
+            <RowDefinition Height="Auto"/> <!-- Alt Bilgi Çubuğu -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. ÜST KONTROL & SEÇİM ÇUBUĞU -->
+        <Border Grid.Row="0" Background="White" CornerRadius="8" Padding="14,12" Margin="0,0,0,10" BorderBrush="#CBD5E1" BorderThickness="1">
+            <StackPanel>
+                <!-- Satır 1: Başlık ve Açıklama Metni (Tam Genişlik) -->
+                <StackPanel Margin="0,0,0,8">
+                    <TextBlock Text="🖨️ DERS PROGRAMI YAZDIRMA &amp; ÇARŞAF LİSTE MERKEZİ" FontWeight="Bold" FontSize="16" Foreground="#0F172A"/>
+                    <TextBlock Text="MEB standartlarında Öğretmen El Programları, Sınıf Panoları ve Genel İdareci Çarşaf Çizelgesi." FontSize="12" Foreground="#64748B" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <!-- Satır 2: Hızlı Eylem ve Dışa Aktarma Butonları (Yazının Hemen Altında) -->
+                <WrapPanel Margin="0,0,0,10" VerticalAlignment="Center">
+                    <Button Content="📱 Öğretmen PNG" Style="{StaticResource ModernBtn}" Background="#7C3AED" Margin="0,2,8,2" Click="BtnExportWhatsAppImages_Click" ToolTip="Tüm öğretmenlerin el programlarını WhatsApp paylaşımı için ayrı ayrı yüksek çözünürlüklü renkli PNG kartları olarak kaydeder"/>
+                    <Button Content="🏫 Sınıf PNG" Style="{StaticResource ModernBtn}" Background="#0D9488" Margin="0,2,8,2" Click="BtnExportClassWhatsAppImages_Click" ToolTip="Tüm sınıfların haftalık ders programlarını veli ve öğrenci grupları için renkli PNG kartları olarak kaydeder"/>
+                    <Button Content="🌐 HTML / Baskı Önizle" Style="{StaticResource SuccessBtn}" Margin="0,2,8,2" Click="BtnExportHtml_Click" ToolTip="Renkli, yüksek çözünürlüklü A4 yazdırma şablonunu tarayıcıda açar"/>
+                    <Button Content="📊 Renkli Çarşaf Excel" Style="{StaticResource ModernBtn}" Background="#15803D" Margin="0,2,8,2" Click="BtnExportMasterScheduleExcel_Click" ToolTip="Sınıflar ve Öğretmenler Çarşaf Listesini renkli hücreler ve resmi şablonla Excel (.xlsx) olarak kaydeder"/>
+                    <Button Content="📊 Çok Sayfalı Excel" Style="{StaticResource ModernBtn}" Background="#059669" Margin="0,2,8,2" Click="BtnExportExcel_Click" ToolTip="Tüm programı, öğretmen, sınıf, e-Okul ve DYK kurs sayfalarını içeren tam Excel (.xlsx) tablosu olarak kaydeder"/>
+                    <Button Content="📄 CSV Aktar" Style="{StaticResource SecondaryBtn}" Margin="0,2,8,2" Click="BtnExportCsv_Click" ToolTip="Ders programını basit metin CSV formatında kaydeder"/>
+                    <Button Content="🖨️ Yazdır" Style="{StaticResource SecondaryBtn}" Margin="0,2,0,2" Click="BtnPrintDirect_Click" ToolTip="Yazıcıdan doğrudan çıktı al"/>
+                </WrapPanel>
+
+                <!-- Satır 3: Rapor Türü, Ders İsim Formatı ve Filtreler -->
+                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12,8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- 3.1: Rapor Türü ve Filtre Seçimi -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="📋 Rapor Türü:" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" Margin="0,2,10,2"/>
+                                <RadioButton x:Name="RbTeachers" GroupName="ReportType" Content="👨‍🏫 Öğretmen El Programları" IsChecked="True" Checked="ReportType_Changed" FontWeight="SemiBold" Margin="0,2,14,2" VerticalAlignment="Center"/>
+                                <RadioButton x:Name="RbClasses" GroupName="ReportType" Content="🏫 Sınıf Ders Programları" Checked="ReportType_Changed" FontWeight="SemiBold" Margin="0,2,14,2" VerticalAlignment="Center"/>
+                                <RadioButton x:Name="RbMaster" GroupName="ReportType" Content="📜 Genel Çarşaf Çizelge" Checked="ReportType_Changed" FontWeight="SemiBold" Margin="0,2,14,2" VerticalAlignment="Center"/>
+                                <RadioButton x:Name="RbEOkul" GroupName="ReportType" Content="📑 e-Okul Çizelgesi" Checked="ReportType_Changed" FontWeight="SemiBold" Margin="0,2,0,2" VerticalAlignment="Center"/>
+                            </WrapPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <TextBlock x:Name="TxtFilterLabel" Text="Öğretmen Seçin:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="CmbEntityFilter" Width="220" Padding="8,4" FontSize="12" SelectionChanged="CmbEntityFilter_SelectionChanged"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 3.2: Ders İsim Formatı (Uzun / Kısa Kod) -->
+                        <Border Grid.Row="1" Margin="0,8,0,0" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,6">
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Text="🏷️ Çıktılarda Ders İsimleri:" FontWeight="Bold" FontSize="12" Foreground="#1E40AF" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <RadioButton x:Name="RbSubjectFullName" GroupName="SubjectNameFormat" Content="Uzun İsim (Örn: Matematik)" IsChecked="True" Checked="SubjectNameFormat_Changed" FontWeight="SemiBold" FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center" ToolTip="Derslerin tam ve resmi adlarını yazdırır / gösterir"/>
+                                <RadioButton x:Name="RbSubjectShortName" GroupName="SubjectNameFormat" Content="Kısa Kod (Örn: MAT)" Checked="SubjectNameFormat_Changed" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" ToolTip="Derslerin kısaltılmış kodlarını yazdırır / gösterir"/>
+                                <TextBlock Text="💡 (Tüm PDF baskı, Canlı HTML, Excel, CSV ve WhatsApp PNG kartlarında geçerlidir)" FontSize="11" Foreground="#3B82F6" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                            </WrapPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- 2. ÖNİZLEME ALANI -->
+        <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="12" BorderBrush="#CBD5E1" BorderThickness="1">
+            <WebBrowser x:Name="WebPreview"/>
+        </Border>
+
+        <!-- 3. ALT DURUM ÇUBUĞU -->
+        <Grid Grid.Row="2" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="TxtFooterStats" Grid.Column="0" Text="Hazır." FontSize="12" Foreground="#475569" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="Kapat" Style="{StaticResource SecondaryBtn}" Padding="14,5" Click="BtnClose_Click"/>
+        </Grid>
+    </Grid>
+</Window>

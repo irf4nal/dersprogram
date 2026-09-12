@@ -1,0 +1,222 @@
+﻿<Window x:Class="AscTimetableCS.Wpf.Views.SnapshotsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DagitPro - Dağıtım Versiyonlama ve Karşılaştırma Merkezi (Snapshots)" 
+        Height="700" Width="1050"
+        MinHeight="550" MinWidth="950"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI"
+        Background="#F1F5F9">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#475569"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="DangerBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#EF4444"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Üst Header -->
+            <RowDefinition Height="*"/>    <!-- Ana İçerik -->
+            <RowDefinition Height="Auto"/> <!-- Alt Bilgi / Butonlar -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. ÜST HEADER -->
+        <Border Grid.Row="0" Background="#1E293B" CornerRadius="8" Padding="16,12" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="📸 DAĞITIM VERSİYONLAMA VE ANLIK GÖRÜNTÜLER" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                    <TextBlock Text="Farklı dağıtım denemelerini kalite skorlarıyla saklayın, aralarında kıyaslama yapın ve istediğiniz versiyona tek tıkla dönün." Foreground="#94A3B8" FontSize="12" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <Button Grid.Column="1" Content="📸 Mevcut Durumu Versiyon Olarak Kaydet" Style="{StaticResource SuccessBtn}" Click="BtnSaveCurrentAsSnapshot_Click" Padding="14,8" ToolTip="Şu anki dağıtım çizelgesini yeni bir versiyon olarak hafızaya kaydeder"/>
+            </Grid>
+        </Border>
+
+        <!-- 2. ANA İÇERİK: SOL LİSTE + SAĞ DETAY & KIYASLAMA -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="380"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- SOL PANEL: VERSİYON LİSTESİ -->
+            <Border Grid.Column="0" Background="White" CornerRadius="8" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,12,0" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Kayıtlı Dağıtım Versiyonları" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,8"/>
+
+                    <ListBox Grid.Row="1" x:Name="LstSnapshots" SelectionChanged="LstSnapshots_SelectionChanged" BorderThickness="0" Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <!-- Adı ve Notu -->
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Name}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding DisplaySubtitle}" FontSize="11" Foreground="#64748B" Margin="0,3,0,0"/>
+
+                                        <!-- Puan Rozeti -->
+                                        <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Background="{Binding ScoreBadgeBrush}" CornerRadius="12" Padding="8,4" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ScoreBadgeText}" Foreground="White" FontWeight="Bold" FontSize="11"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Button Grid.Row="2" x:Name="BtnDeleteSnapshot" Content="🗑️ Seçili Versiyonu Sil" Style="{StaticResource DangerBtn}" Click="BtnDeleteSnapshot_Click" Margin="0,8,0,0"/>
+                </Grid>
+            </Border>
+
+            <!-- SAĞ PANEL: SEÇİLİ VERSİYON VE KIYASLAMA DETAYLARI -->
+            <Border Grid.Column="1" Background="White" CornerRadius="8" BorderBrush="#CBD5E1" BorderThickness="1" Padding="16">
+                <Grid x:Name="GridDetails">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/> <!-- Başlık ve Not -->
+                        <RowDefinition Height="Auto"/> <!-- Metrik Kartları -->
+                        <RowDefinition Height="*"/>    <!-- Canlı Karşılaştırma Kutusu -->
+                        <RowDefinition Height="Auto"/> <!-- Alt Eylem Butonları -->
+                    </Grid.RowDefinitions>
+
+                    <!-- Başlık & Not -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+                        <TextBlock x:Name="TxtDetailTitle" Text="Versiyon Seçilmedi" FontSize="18" FontWeight="Bold" Foreground="#0F172A"/>
+                        <TextBlock x:Name="TxtDetailSubtitle" Text="Detayları ve karşılaştırmayı görmek için sol taraftan bir versiyon seçin." FontSize="12" Foreground="#64748B" Margin="0,3,0,0"/>
+                    </StackPanel>
+
+                    <!-- Metrik Kartları (4'lü Panel) -->
+                    <Grid Grid.Row="1" Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Kalite Skoru -->
+                        <Border Grid.Column="0" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="Kalite Skoru" FontSize="11" Foreground="#1E40AF" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtDetailScore" Text="--" FontSize="22" FontWeight="Bold" Foreground="#1D4ED8" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                <TextBlock Text="100 Üzerinden" FontSize="10" Foreground="#60A5FA" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Yerleşen Ders -->
+                        <Border Grid.Column="1" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="Yerleşen Ders" FontSize="11" Foreground="#065F46" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtDetailPlacedHours" Text="--" FontSize="22" FontWeight="Bold" Foreground="#059669" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                <TextBlock Text="Saat / Hafta" FontSize="10" Foreground="#34D399" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Öğretmen Boşlukları -->
+                        <Border Grid.Column="2" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="Öğretmen Pencere" FontSize="11" Foreground="#92400E" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtDetailGaps" Text="--" FontSize="22" FontWeight="Bold" Foreground="#D97706" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                <TextBlock Text="Toplam Boş Saat" FontSize="10" Foreground="#FBBF24" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Boş Gün Karşılama -->
+                        <Border Grid.Column="3" Background="#F5F3FF" BorderBrush="#DDD6FE" BorderThickness="1" CornerRadius="8" Padding="10">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="Boş Gün İsteği" FontSize="11" Foreground="#5B21B6" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtDetailFreeDayRate" Text="--" FontSize="22" FontWeight="Bold" Foreground="#7C3AED" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                <TextBlock Text="Memnuniyet Oranı" FontSize="10" Foreground="#A78BFA" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- CANLI KARŞILAŞTIRMA (Mevcut Dağıtım vs Seçili Versiyon) -->
+                    <Border Grid.Row="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,16">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="⚖️ Mevcut Aktif Dağıtım İle Kıyaslama:" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,10"/>
+
+                            <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtCompareScoreDiff" Text="• Skor Kıyaslaması: --" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="TxtCompareGapDiff" Text="• Öğretmen Boşluk Farkı: --" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="TxtComparePlacedDiff" Text="• Yerleşim Farkı: --" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="TxtCompareRecommendation" Text="Bu versiyonu aktif plana yüklemek için aşağıdaki butonu kullanabilirsiniz." FontSize="12" Foreground="#64748B" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- ALT BUTONLAR -->
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="BtnRestoreSnapshot" Content="🚀 Bu Versiyonu Aktif Yap (Geri Yükle)" Style="{StaticResource SuccessBtn}" Click="BtnRestoreSnapshot_Click" Padding="16,9" FontSize="13" Margin="0,0,8,0" ToolTip="Bu versiyondaki ders dağıtımını mevcut aktif ders çizelgeniz olarak yükler"/>
+                        <Button Content="Kapat" Style="{StaticResource SecondaryBtn}" Click="BtnClose_Click" Padding="14,9"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 3. ALT BİLGİ -->
+        <Border Grid.Row="2" Margin="0,10,0,0">
+            <TextBlock Text="💡 İpucu: Otomatik dağıtım her çalıştığında veya manuel bir revizyon yapmadan önce snapshot alarak en iyi ders çizelgelerinizi güvende tutabilirsiniz." Foreground="#64748B" FontSize="11"/>
+        </Border>
+    </Grid>
+</Window>

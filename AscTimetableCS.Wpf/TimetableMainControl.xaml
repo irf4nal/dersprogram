@@ -1,0 +1,527 @@
+﻿<UserControl x:Class="AscTimetableCS.Wpf.TimetableMainControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:AscTimetableCS.Wpf"
+             mc:Ignorable="d"
+             d:DesignHeight="850" d:DesignWidth="1350"
+             FontFamily="Segoe UI"
+             Background="#F4F6F9"
+             KeyDown="UserControl_KeyDown">
+
+    <UserControl.Resources>
+        <!-- Global Renk Paleti -->
+        <SolidColorBrush x:Key="AppTextPrimary" Color="#0F172A"/>
+        <SolidColorBrush x:Key="AppTextSecondary" Color="#475569"/>
+        <SolidColorBrush x:Key="AppBorderBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="AppInputBg" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="AppPrimaryBlue" Color="#2563EB"/>
+
+        <!-- Modern Buton Stili -->
+        <Style x:Key="ModernButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                BorderBrush="{TemplateBinding BorderBrush}" 
+                                BorderThickness="{TemplateBinding BorderThickness}" 
+                                CornerRadius="6" 
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1D4ED8"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
+            <Setter Property="Background" Value="#F8FAFC"/>
+            <Setter Property="Foreground" Value="#0F172A"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FFFFFF"/>
+                    <Setter Property="Foreground" Value="#2563EB"/>
+                    <Setter Property="BorderBrush" Value="#93C5FD"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#059669"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="AiButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
+            <Setter Property="Background" Value="#7C3AED"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#6D28D9"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
+            <Setter Property="Background" Value="#EF4444"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#DC2626"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Üst Başlık ve Araç Çubuğu -->
+            <RowDefinition Height="*"/>    <!-- Ana Çalışma Alanı -->
+            <RowDefinition Height="32"/>   <!-- Durum Çubuğu -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. ÜST HEADER / MODERN RIBBON KOMUT MERKEZİ (aSc TimeTables Standardı) -->
+        <Border Grid.Row="0" Background="#1E293B" Padding="14,8,14,6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/> <!-- Üst Başlık & Hızlı Erişim Eylemleri -->
+                    <RowDefinition Height="Auto"/> <!-- Modern Sekmeli Ribbon Şeridi -->
+                </Grid.RowDefinitions>
+
+                <!-- 1.1 Üst Kalıcı Şerit: Logo, Okul Rozeti ve Sağda Hızlı Eylemler (Her zaman görünür) -->
+                <Grid Grid.Row="0" Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Sol: Logo ve Başlık -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#2563EB" Width="36" Height="36" CornerRadius="8" Margin="0,0,10,0" Padding="3">
+                            <Image Source="logo.ico" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="DagitPro" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                            <TextBlock Text="Akıllı Ders Dağıtım Sistemi" Foreground="#94A3B8" FontSize="10"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Orta: Hızlı Okul Profili Seçimi & Kurum Bilgileri -->
+                    <Border Grid.Column="1" Background="#1E293B" CornerRadius="12" Padding="10,4" BorderBrush="#334155" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="🏛️" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Okul:" Foreground="#94A3B8" FontSize="11" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="CmbHeaderProfiles" MinWidth="180" MaxWidth="280" Height="26" Padding="6,2" FontSize="12" FontWeight="Bold"
+                                              ToolTip="Farklı bir okul profiline anında geçmek için seçin"
+                                              SelectionChanged="CmbHeaderProfiles_SelectionChanged">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SchoolName}" FontWeight="Bold" FontSize="12" Foreground="#0F172A"/>
+                                                    <TextBlock Text=" (" Foreground="#64748B" FontSize="10"/>
+                                                    <TextBlock Text="{Binding FileName}" Foreground="#64748B" FontSize="10"/>
+                                                    <TextBlock Text=")" Foreground="#64748B" FontSize="10"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtHeaderAcademicYear" Text="2024-2025 • 1. Dönem" Foreground="#94A3B8" FontSize="10" Margin="32,2,0,0"/>
+                            </StackPanel>
+
+                            <Button Click="BtnOpenSchoolInfo_Click" Background="#334155" BorderThickness="1" BorderBrush="#475569" Cursor="Hand" VerticalAlignment="Center" Padding="8,5" ToolTip="Okul Resmi Bilgileri, Müdürü, Dönemi Düzenle veya Yeni Okul Profili Oluştur">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="⚙️ Kurum Bilgileri" Foreground="#60A5FA" FontSize="11" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+
+                            <!-- Uyumluluk için gizli elemanlar -->
+                            <TextBlock x:Name="TxtHeaderSchoolName" Visibility="Collapsed"/>
+                            <TextBlock x:Name="TxtHeaderProfileTag" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Sağ: Hızlı Erişim Butonları (Her Zaman 1-Tık Mesafesinde) -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="⚡ Otomatik Dağıt" Style="{StaticResource SuccessButtonStyle}" Click="BtnSolve_Click" Margin="0,0,6,0" Padding="12,6" FontSize="12" ToolTip="Akıllı optimizasyon motoru ile kısıtlamalara uygun sıfırdan dağıt"/>
+                        <Button x:Name="BtnSolveAlternativeQuick" Content="🎲 Alternatif Dağıt" Style="{StaticResource ModernButtonStyle}" Background="#6366F1" Click="BtnSolveAlternative_Click" Margin="0,0,8,0" Padding="11,6" FontSize="12" ToolTip="Aynı kuralları koruyarak farklı bir ders dağıtım alternatifi dene"/>
+                        <Button x:Name="BtnUndo" Content="↩️ Geri Al" Style="{StaticResource SecondaryButtonStyle}" Click="BtnUndo_Click" Margin="0,0,4,0" Padding="9,6" IsEnabled="False" ToolTip="Geri Al (Ctrl+Z)"/>
+                        <Button x:Name="BtnRedo" Content="↪️ İleri Al" Style="{StaticResource SecondaryButtonStyle}" Click="BtnRedo_Click" Margin="0,0,8,0" Padding="9,6" IsEnabled="False" ToolTip="İleri Al (Ctrl+Y)"/>
+                        <Button x:Name="BtnQuickSave" Content="💾 Kaydet" Style="{StaticResource ModernButtonStyle}" Click="BtnSaveProject_Click" Margin="0,0,8,0" Padding="11,6" ToolTip="Tüm değişiklikleri projeye kaydet (Ctrl+S)"/>
+                        <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+                            <Button Content="🤖 AI" Style="{StaticResource AiButtonStyle}" Click="BtnToggleAI_Click" Padding="10,2" Margin="0,0,0,2" ToolTip="Yapay Zeka Paneli (Aç/Kapat)"/>
+                            <Button Content="ℹ️ Hakkında" Style="{StaticResource AiButtonStyle}" Click="BtnAbout_Click" Padding="10,2" FontSize="11" ToolTip="Program Yapımcısı ve İletişim Bilgileri"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 1.2 Modern Sekmeli Ribbon (Kategorize Edilmiş Eylem Grupları) -->
+                <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
+                    <TabControl.Resources>
+                        <Style TargetType="TabItem">
+                            <Setter Property="Background" Value="#E2E8F0"/>
+                            <Setter Property="Foreground" Value="#0F172A"/>
+                            <Setter Property="FontSize" Value="12"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
+                            <Setter Property="Padding" Value="14,7"/>
+                            <Setter Property="Margin" Value="0,0,4,0"/>
+                            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+                            <Setter Property="BorderThickness" Value="1,1,1,0"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="TabItem">
+                                        <Border x:Name="TabBorder" 
+                                                Background="{TemplateBinding Background}" 
+                                                BorderBrush="{TemplateBinding BorderBrush}" 
+                                                BorderThickness="{TemplateBinding BorderThickness}" 
+                                                CornerRadius="6,6,0,0" 
+                                                Padding="{TemplateBinding Padding}" 
+                                                Margin="{TemplateBinding Margin}">
+                                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <ContentPresenter.Resources>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"/>
+                                                    </Style>
+                                                </ContentPresenter.Resources>
+                                            </ContentPresenter>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="TabBorder" Property="Background" Value="#2563EB"/>
+                                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#2563EB"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="TabBorder" Property="Background" Value="#FFFFFF"/>
+                                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#93C5FD"/>
+                                                <Setter Property="Foreground" Value="#2563EB"/>
+                                            </Trigger>
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsSelected" Value="True"/>
+                                                    <Condition Property="IsMouseOver" Value="True"/>
+                                                </MultiTrigger.Conditions>
+                                                <Setter TargetName="TabBorder" Property="Background" Value="#1D4ED8"/>
+                                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#1D4ED8"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </MultiTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </TabControl.Resources>
+
+                    <!-- SEKME 1: TEMEL TANIMLAR -->
+                    <TabItem Header="📋 Temel Tanımlar">
+                        <Border Background="#334155" CornerRadius="0,6,6,6" Padding="8,6">
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="🏛️ Okul Bilgileri" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenSchoolInfo_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Okul Adı, Müdürü, Dönem ve Resmi Bilgiler"/>
+                                <Button Content="🏫 Sınıflar" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenClasses_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Sınıf listesi, kademe ve günlük ders saatleri"/>
+                                <Button Content="📚 Dersler" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenSubjects_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Ders isimleri, kodları ve ders renkleri"/>
+                                <Button Content="🏛️ Derslikler" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenClassrooms_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Fen Lab, Bilişim Sınıfı, Spor Salonu vb."/>
+                                <Button Content="👨‍🏫 Öğretmenler" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenTeachers_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Öğretmen Listesi ve Branşlar"/>
+                                <Button Content="📖 Sınıf Dersleri (Müfredat)" Style="{StaticResource ModernButtonStyle}" Background="#8B5CF6" Click="BtnOpenClassCurriculum_Click" Margin="3,2" Padding="11,5" FontSize="12" ToolTip="Sınıfların haftalık ders yükü, blok dağılımları ve şubelere hızlı kopyalama"/>
+                                <Button Content="📋 Öğretmen Dağıtımı" Style="{StaticResource ModernButtonStyle}" Background="#0284C7" Click="BtnOpenAssignments_Click" Margin="3,2" Padding="11,5" FontSize="12" ToolTip="Tanımlı dersleri öğretmenlere atama ve dağıtım"/>
+                                <Button Content="⏰ Ders Saatleri" Style="{StaticResource ModernButtonStyle}" Background="#0D9488" Click="BtnOpenLessonHours_Click" Margin="3,2" Padding="11,5" FontSize="12" ToolTip="Ders başlangıç saati, ders ve teneffüs süreleri, öğle arası ve zaman tablosu"/>
+                            </WrapPanel>
+                        </Border>
+                    </TabItem>
+
+                    <!-- SEKME 2: KURALLAR & KISITLAR -->
+                    <TabItem Header="⚙️ Kurallar &amp; Kısıtlar">
+                        <Border Background="#334155" CornerRadius="0,6,6,6" Padding="8,6">
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="⚙️ Genel Kısıtlamalar" Style="{StaticResource ModernButtonStyle}" Background="#0284C7" Click="BtnOpenConstraints_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Boşluk kuralları, ilkokul 6 saat, zümre günleri ve pedagojik ayarlar"/>
+                                <Button Content="📝 Boş Gün Matrisi" Style="{StaticResource ModernButtonStyle}" Background="#0D9488" Click="BtnOpenTeacherBatchPreferences_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Tüm öğretmenlerin boş gün taleplerini tek ekrandan hızlıca düzenleyin"/>
+                                <Button Content="🎯 Kurslar (DYK)" Style="{StaticResource ModernButtonStyle}" Background="#7C3AED" Click="BtnOpenCourses_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Hafta içi ve hafta sonu DYK Kurs Programı"/>
+                                <Button Content="🔄 Manuel Ders Taşı / Takas" Style="{StaticResource SecondaryButtonStyle}" Click="BtnManualSwap_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="İki dersi güvenli takas etme veya boş saate taşıma aracı"/>
+                            </WrapPanel>
+                        </Border>
+                    </TabItem>
+
+                    <!-- SEKME 3: DAĞITIM MOTORU -->
+                    <TabItem Header="⚡ Dağıtım Motoru">
+                        <Border Background="#334155" CornerRadius="0,6,6,6" Padding="8,6">
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="✔️ Ön Kontrol (Pre-Flight)" Style="{StaticResource SecondaryButtonStyle}" Click="BtnPreFlightCheck_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Dağıtım öncesi eksik ders ve fiziksel çakışma kontrolü"/>
+                                <Button x:Name="BtnSolve" Content="⚡ Otomatik Dağıt" Style="{StaticResource SuccessButtonStyle}" Click="BtnSolve_Click" Margin="3,2" Padding="13,5" FontSize="12" ToolTip="Akıllı optimizasyon motoru ile kısıtlamalara uygun sıfırdan dağıt"/>
+                                <Button x:Name="BtnSolveAlternative" Content="🎲 Alternatif Dağıt" Style="{StaticResource ModernButtonStyle}" Background="#6366F1" Click="BtnSolveAlternative_Click" Margin="3,2" Padding="12,5" FontSize="12" ToolTip="Aynı kuralları koruyarak farklı bir ders dağıtım alternatifi dene"/>
+                                <Button x:Name="BtnRevertSnapshot" Content="⏪ Dağıtım Öncesine Dön" Style="{StaticResource SecondaryButtonStyle}" Click="BtnRevertSnapshot_Click" Margin="3,2" Padding="10,5" FontSize="12" IsEnabled="False" ToolTip="Dağıtım çalıştırılmadan hemen önceki duruma geri döner"/>
+                                <Button Content="📸 Versiyonlar (Snapshots)" Style="{StaticResource ModernButtonStyle}" Background="#0284C7" Click="BtnOpenSnapshots_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Kayıtlı dağıtım alternatiflerini listeler ve geri yükler"/>
+                                <Button x:Name="BtnClearSchedule" Content="🧹 Dağıtımı Temizle" Style="{StaticResource DangerButtonStyle}" Click="BtnClearSchedule_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Oluşturulmuş ders çizelgesini sıfırlar"/>
+                            </WrapPanel>
+                        </Border>
+                    </TabItem>
+
+                    <!-- SEKME 4: YAZDIR & RAPORLAR -->
+                    <TabItem Header="🖨️ Yazdır &amp; Raporlar">
+                        <Border Background="#334155" CornerRadius="0,6,6,6" Padding="8,6">
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="🖨️ Yazdırma &amp; Rapor Merkezi" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenPrintReports_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Öğretmen El Programları, Sınıf Panoları ve Baskı Önizleme"/>
+                                <Button Content="📊 Renkli Çarşaf Excel" Style="{StaticResource ModernButtonStyle}" Background="#15803D" Click="BtnExportMasterScheduleExcel_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Tüm okulun Sınıflar ve Öğretmenler Çarşaf Tablosunu Excel (.xlsx) olarak kaydeder"/>
+                                <Button Content="📱 Öğretmen PNG" Style="{StaticResource ModernButtonStyle}" Background="#7C3AED" Click="BtnQuickWhatsAppExport_Click" Margin="3,2" Padding="9,5" FontSize="12" ToolTip="Tüm öğretmen programlarını WhatsApp için renkli PNG kartları olarak kaydeder"/>
+                                <Button Content="🏫 Sınıf PNG" Style="{StaticResource ModernButtonStyle}" Background="#0D9488" Click="BtnQuickClassWhatsAppExport_Click" Margin="3,2" Padding="9,5" FontSize="12" ToolTip="Tüm sınıfların ders programlarını renkli PNG kartları olarak kaydeder"/>
+                                <Button Content="📑 Değişiklik Raporu" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenRevisionReport_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Kimlerin programı değişti? ve WhatsApp duyuru metni"/>
+                                <Button Content="📊 Kalite Karnesi" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenQualityReport_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Pedagojik kalite skoru ve boşluk analizi"/>
+                                <Button Content="🔍 Boşta Öğretmenler" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenFreeTeachers_Click" Margin="3,2" Padding="9,5" FontSize="12" ToolTip="İkame/nöbetçi öğretmen tespiti"/>
+                                <Button Content="🛡️ Nöbet Dağıtımı" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenDutySchedule_Click" Margin="3,2" Padding="9,5" FontSize="12" ToolTip="Öğretmen nöbet çizelgesi"/>
+                            </WrapPanel>
+                        </Border>
+                    </TabItem>
+
+                    <!-- SEKME 5: DOSYA & EXCEL -->
+                    <TabItem Header="📁 Dosya &amp; Excel">
+                        <Border Background="#334155" CornerRadius="0,6,6,6" Padding="8,6">
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="📥 Excel'den Yükle" Style="{StaticResource ModernButtonStyle}" Background="#0284C7" Click="BtnImportExcel_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Excel dosyasından toplu veri içe aktarımı"/>
+                                <Button Content="📄 Şablon İndir" Style="{StaticResource SecondaryButtonStyle}" Click="BtnExportExcelTemplate_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Toplu veri girişi için hazır boş Excel şablonu"/>
+                                <Button Content="📂 Kayıtlı Proje Aç" Style="{StaticResource SecondaryButtonStyle}" Click="BtnOpenProject_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Daha önce kaydedilmiş okul projesini yükler (.json)"/>
+                                <Button Content="💾 Farklı Kaydet..." Style="{StaticResource SecondaryButtonStyle}" Click="BtnSaveAsProject_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Okul projesini yeni bir dosya olarak kaydeder (.json)"/>
+                                <Button Content="📁 Dağıtım Klasörünü Aç" Style="{StaticResource ModernButtonStyle}" Background="#059669" Click="BtnOpenDocumentsFolder_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Seçili yıla ait ders programı ve dağıtım kayıtlarının bulunduğu klasörü açar"/>
+                                <Button Content="📤 Günlük Takibe Gönder" Style="{StaticResource ModernButtonStyle}" Background="#0284C7" Click="BtnExportToDailyTrack_Click" Margin="3,2" Padding="10,5" FontSize="12" ToolTip="Hazırlanan haftalık ders programını Günlük Takip modülüne aktarır ve program arşivine kaydeder"/>
+                            </WrapPanel>
+                        </Border>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </Border>
+
+        <!-- 2. ANA ALAN: Sol Menü + Takvim Tablosu + Sağ AI Paneli -->
+        <Grid Grid.Row="1" Margin="10,6,10,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260"/> <!-- Sol Seçim Paneli -->
+                <ColumnDefinition Width="*"/>   <!-- Orta Renkli Takvim -->
+                <ColumnDefinition x:Name="AiPanelColumn" Width="360"/> <!-- Sağ AI Paneli (Açılır/Kapanır) -->
+            </Grid.ColumnDefinitions>
+
+            <!-- SOL PANEL: Sınıf / Öğretmen Seçici -->
+            <Border Grid.Column="0" Background="White" CornerRadius="10" Padding="14" Margin="0,0,14,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/> <!-- Arama Kutusu -->
+                        <RowDefinition Height="*"/>    <!-- Liste -->
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="GÖRÜNÜM SEÇİMİ" FontSize="12" FontWeight="Bold" Foreground="#64748B" Margin="0,0,0,8"/>
+
+                    <!-- Görünüm Modu Değiştirici -->
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+                        <RadioButton x:Name="RbClasses" Content="Sınıflar" IsChecked="True" Checked="ViewMode_Changed" Margin="0,0,16,0" FontWeight="SemiBold"/>
+                        <RadioButton x:Name="RbTeachers" Content="Öğretmenler" Checked="ViewMode_Changed" FontWeight="SemiBold"/>
+                    </StackPanel>
+
+                    <!-- Arama Çubuğu -->
+                    <Border Grid.Row="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="🔍" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox x:Name="TxtSearchEntity" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="12" Foreground="#1E293B" TextChanged="TxtSearchEntity_TextChanged" VerticalContentAlignment="Center"/>
+                            <Button x:Name="BtnClearSearch" Grid.Column="2" Content="✕" FontSize="11" Foreground="#94A3B8" Background="Transparent" BorderThickness="0" Cursor="Hand" Click="BtnClearSearch_Click" Visibility="Collapsed" Padding="4,0"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Liste -->
+                    <ListBox Grid.Row="3" x:Name="LstEntities" SelectionChanged="LstEntities_SelectionChanged" BorderThickness="0" Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="10,8" Margin="0,2" CornerRadius="6" Background="#F8FAFC">
+                                    <TextBlock Text="{Binding}" FontSize="14" FontWeight="Medium" Foreground="#1E293B"/>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!-- ORTA ALAN: aSc TARZI RENKLİ DERS KARTLARI TAKVİMİ VE ATANAN DERSLER -->
+            <Border Grid.Column="1" Background="White" CornerRadius="10" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/> <!-- ALT: aSc TARZI ATANAN DERSLER (MÜFREDAT) ÇEKMECESİ -->
+                    </Grid.RowDefinitions>
+
+                    <!-- Takvim Başlığı ve Seçili Öğe -->
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="📅 HAFTALIK DERS PROGRAMI: " FontSize="16" FontWeight="Bold" Foreground="#1E293B"/>
+                            <TextBlock x:Name="TxtSelectedTitle" Text="5/A Sınıfı" FontSize="16" FontWeight="Bold" Foreground="#2563EB"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtSelectedStats" Grid.Column="1" Text="Toplam Ders: 0 saat" FontSize="13" FontWeight="SemiBold" Foreground="#64748B" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Dinamik Grid Matrisi (5 Gün x 8 Ders) -->
+                    <Grid Grid.Row="1" x:Name="TimetableGrid" ShowGridLines="True">
+                        <!-- Kod tarafından oluşturulacak -->
+                    </Grid>
+
+                    <!-- ALT: ATANAN DERSLER (MÜFREDAT) KARTLARI BÖLÜMÜ (aSc Kart Çekmecesi) -->
+                    <Border Grid.Row="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,6,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Başlık ve Hızlı Eylem -->
+                            <Grid Grid.Row="0" Margin="0,0,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtAssignedHeader" Text="📋 SEÇİLİ ÖĞEYE ATANAN DERSLER" FontWeight="Bold" FontSize="11.5" Foreground="#1E293B"/>
+                                    <TextBlock x:Name="TxtAssignedCount" Text="(0 ders, 0 saat)" FontSize="11" Foreground="#64748B" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="✏️ Bu Dersleri Düzenle" Style="{StaticResource SecondaryButtonStyle}" Padding="7,2" FontSize="10.5" Click="BtnEditSelectedAssignments_Click" Margin="0,0,4,0"/>
+                                    <Button x:Name="BtnToggleAssignedDrawer" Content="▲ Gizle" Style="{StaticResource SecondaryButtonStyle}" Padding="6,2" FontSize="10" Click="BtnToggleAssignedDrawer_Click" ToolTip="Atanan dersler çekmecesini gizle / göster"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Kartlar Alanı: Yatay Kaydırılabilir Renkli Ders Kutucukları -->
+                            <ScrollViewer x:Name="SvAssignedLessons" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" MaxHeight="46" Margin="0,2,0,0">
+                                <ItemsControl x:Name="IcAssignedLessons">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="White" BorderBrush="{Binding BorderBrushColor}" BorderThickness="1.5" CornerRadius="4" Padding="6,2" Margin="0,0,6,0" MinWidth="110" MaxHeight="42">
+                                                <Grid VerticalAlignment="Center">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <DockPanel Grid.Row="0">
+                                                        <TextBlock Text="{Binding HeaderText}" FontWeight="Bold" FontSize="10.5" Foreground="#1E293B" TextTrimming="CharacterEllipsis" MaxWidth="100"/>
+                                                        <Border Background="#EFF6FF" CornerRadius="3" Padding="3,0" HorizontalAlignment="Right" Margin="4,0,0,0">
+                                                            <TextBlock Text="{Binding DetailText}" FontSize="9" FontWeight="Bold" Foreground="#1D4ED8"/>
+                                                        </Border>
+                                                    </DockPanel>
+                                                    <TextBlock Grid.Row="1" Text="{Binding SubText}" FontSize="9.5" Foreground="#475569" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- SAĞ PANEL: aSc TARZI YAPAY ZEKA (AI) ASİSTAN PANELİ -->
+            <Border Grid.Column="2" x:Name="AiPanel" Background="White" CornerRadius="10" Padding="14" Margin="14,0,0,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- AI Panel Başlığı -->
+                    <Border Grid.Row="0" Background="#FAF5FF" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="🤖" FontSize="18" Margin="0,0,8,0"/>
+                            <StackPanel>
+                                <TextBlock Text="DagitPro AI Asistanı" FontWeight="Bold" FontSize="14" Foreground="#6B21A8"/>
+                                <TextBlock Text="DagitPro Akıllı Kural ve Danışman Motoru" FontSize="11" Foreground="#9333EA"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Sohbet Geçmişi -->
+                    <ScrollViewer Grid.Row="1" x:Name="AiChatScrollViewer" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10">
+                        <StackPanel x:Name="AiChatMessagesPanel"/>
+                    </ScrollViewer>
+
+                    <!-- Hızlı Soru / Komut Butonları (Chips) -->
+                    <StackPanel Grid.Row="2" Margin="0,0,0,10">
+                        <TextBlock Text="Hızlı Komutlar:" FontSize="11" FontWeight="SemiBold" Foreground="#64748B" Margin="0,0,0,4"/>
+                        <WrapPanel>
+                            <Button Content="Ahmet hoca Salı boşalt" Style="{StaticResource SecondaryButtonStyle}" Padding="6,3" FontSize="10" Margin="0,0,4,4" Click="QuickChip_Click"/>
+                            <Button Content="Ardışık boşluk kuralı nedir?" Style="{StaticResource SecondaryButtonStyle}" Padding="6,3" FontSize="10" Margin="0,0,4,4" Click="QuickChip_Click"/>
+                            <Button Content="Programı kontrol et" Style="{StaticResource SecondaryButtonStyle}" Padding="6,3" FontSize="10" Margin="0,0,4,4" Click="QuickChip_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Kullanıcı Mesaj Girişi -->
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="TxtAiPrompt" Grid.Column="0" Padding="8" FontSize="13" VerticalContentAlignment="Center" KeyDown="TxtAiPrompt_KeyDown" Margin="0,0,6,0"/>
+                        <Button x:Name="BtnSendAiPrompt" Grid.Column="1" Content="Gönder" Style="{StaticResource AiButtonStyle}" Padding="12,6" Click="BtnSendAiPrompt_Click"/>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 3. DURUM ÇUBUĞU (STATUS BAR) -->
+        <Border Grid.Row="2" Background="#E2E8F0" Padding="14,0" VerticalAlignment="Center">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtStatus" Grid.Column="0" Text="Hazır. Dağıtım motoru: DagitPro Akıllı Optimizasyon Motoru" FontSize="12" Foreground="#475569" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="✓ Özel Kural: Max Consecutive Gaps = 1" FontSize="12" FontWeight="SemiBold" Foreground="#047857" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

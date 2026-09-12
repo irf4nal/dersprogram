@@ -1,0 +1,838 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using AscTimetableCS.Core.Models;
+
+namespace AscTimetableCS.Wpf.Views;
+
+public partial class ConstraintsDialog : Window
+{
+    private readonly TimetableData _data;
+
+    public class FreeDayOption
+    {
+        public int DayIndex { get; set; }
+        public string DayName { get; set; } = string.Empty;
+        public override string ToString() => DayName;
+    }
+
+    private Teacher? _selectedTeacherForAvailability;
+
+    public IReadOnlyList<string> FreeDayList { get; } = new List<string> 
+    { 
+        "Yok", 
+        "Mümkün Olan 1 Gün", 
+        "Mümkün Olan 2 Gün", 
+        "Mümkün Olan 3 Gün", 
+        "Pazartesi", 
+        "Salı", 
+        "Çarşamba", 
+        "Perşembe", 
+        "Cuma" 
+    };
+
+    public ConstraintsDialog(TimetableData data)
+    {
+        InitializeComponent();
+        _data = data;
+        LoadSettings();
+    }
+
+    private void LoadSettings()
+    {
+        var c = _data.Constraints;
+
+        // 1. Genel Kurallar
+        TxtDaysPerWeek.Text = c.DaysPerWeek.ToString();
+        TxtHoursPerDay.Text = c.HoursPerDay.ToString();
+        TxtSolverTimeout.Text = c.SolverTimeoutSeconds.ToString();
+        TxtMaxTotalGapsPerDay.Text = c.MaxTotalGapsPerDay.ToString();
+        TxtMaxGapsPerWeek.Text = c.MaxGapsPerWeek.ToString();
+
+        ChkSpreadLessons.IsChecked = c.SpreadLessonsOverDays;
+        ChkMinDaySpan.IsChecked = c.EnforceMinDaySpanBetweenBlocks;
+        ChkAllowClassGaps.IsChecked = !c.AllowClassGaps; // Checkbox indicates "Boşluk yasağı aktif"
+        ChkClassDailyBalance.IsChecked = c.EnforceClassDailyBalance;
+        ChkPreferHardLessons.IsChecked = c.PreferHardLessonsInMorning;
+        ChkPreventHeavyDays.IsChecked = c.PreventHeavyDaysForClasses;
+        ChkProtectPostPE.IsChecked = c.ProtectPostPhysicalEducation;
+        ChkTeacherMinDaily.IsChecked = c.EnforceTeacherMinDailyLessons;
+        ChkTeacherMaxDays.IsChecked = c.EnforceTeacherMaxDaysPerWeek;
+
+        // Ardışık Boşluk
+        if (c.MaxConsecutiveGaps == 1)
+            CmbConsecutiveGaps.SelectedIndex = 0;
+        else if (c.MaxConsecutiveGaps == 0)
+            CmbConsecutiveGaps.SelectedIndex = 1;
+        else if (c.MaxConsecutiveGaps == 2)
+            CmbConsecutiveGaps.SelectedIndex = 2;
+        else
+            CmbConsecutiveGaps.SelectedIndex = 3;
+
+        // Tüm Gün Okulda Tutma (İlk ve Son Saate Yayma)
+        ChkKeepTeachersFullDay.IsChecked = c.KeepTeachersAtSchoolFullDay;
+
+        // Çubuklar (Slider) ve Yüzdelik Kısıt Kontrolleri (Özel Rakam + Kolay Seçim)
+        SetupWeightControl(SldConsecutiveGapsWeight, TxtConsecutiveGapsWeight, CmbConsecutiveGapsWeight, c.MaxConsecutiveGapsWeight);
+        SetupWeightControl(SldSpreadFullDayWeight, TxtSpreadFullDayWeight, CmbSpreadFullDayWeight, c.SpreadFullDayWeight);
+        SetupWeightControl(SldClassDailyBalanceWeight, TxtClassDailyBalanceWeight, CmbClassDailyBalanceWeight, c.ClassDailyBalanceWeight);
+        SetupWeightControl(SldTeacherMinDailyWeight, TxtTeacherMinDailyWeight, CmbTeacherMinDailyWeight, c.TeacherMinDailyLessonsWeight);
+        SetupWeightControl(SldPreferHardLessonsWeight, TxtPreferHardLessonsWeight, CmbPreferHardLessonsWeight, c.PreferHardLessonsWeight);
+        SetupWeightControl(SldProtectPostPEWeight, TxtProtectPostPEWeight, CmbProtectPostPEWeight, c.ProtectPostPEWeight);
+
+        // Yeni kısıtlamaların ayarlarını yükle
+        ChkTeacherDailyBalance.IsChecked = c.EnforceTeacherDailyBalance;
+        ChkPreventConsecutiveHeavy.IsChecked = c.PreventConsecutiveHeavyLessons;
+        ChkSynchronizeSubject.IsChecked = c.SynchronizeSpecificSubject;
+        TxtSyncSubjectName.Text = string.IsNullOrWhiteSpace(c.SynchronizedSubjectName) ? "Rehberlik" : c.SynchronizedSubjectName;
+
+        for (int i = 0; i < CmbSyncDay.Items.Count; i++)
+        {
+            if (CmbSyncDay.Items[i] is ComboBoxItem item && item.Tag?.ToString() == c.SynchronizedDay.ToString())
+            {
+                CmbSyncDay.SelectedIndex = i;
+                break;
+            }
+        }
+        for (int i = 0; i < CmbSyncHour.Items.Count; i++)
+        {
+            if (CmbSyncHour.Items[i] is ComboBoxItem item && item.Tag?.ToString() == c.SynchronizedHour.ToString())
+            {
+                CmbSyncHour.SelectedIndex = i;
+                break;
+            }
+        }
+
+        SetupWeightControl(SldTeacherDailyBalanceWeight, TxtTeacherDailyBalanceWeight, CmbTeacherDailyBalanceWeight, c.TeacherDailyBalanceWeight);
+        SetupWeightControl(SldPreventConsecutiveHeavyWeight, TxtPreventConsecutiveHeavyWeight, CmbPreventConsecutiveHeavyWeight, c.ConsecutiveHeavyLessonsWeight);
+        ChkPreventConsecutiveSameClass.IsChecked = c.PreventConsecutiveSameClassLessons;
+        SetupWeightControl(SldPreventConsecutiveSameClassWeight, TxtPreventConsecutiveSameClassWeight, CmbPreventConsecutiveSameClassWeight, c.ConsecutiveSameClassLessonsWeight);
+        SetupWeightControl(SldSynchronizeSubjectWeight, TxtSynchronizeSubjectWeight, CmbSynchronizeSubjectWeight, c.SynchronizeSubjectWeight);
+
+        // 2. DataGrid Bağlantıları
+        DgTeacherConstraints.ItemsSource = _data.Teachers;
+        DgClassConstraints.ItemsSource = _data.Classes;
+        DgSubjectConstraints.ItemsSource = _data.Subjects;
+
+        if (_data.Teachers.Count > 0)
+        {
+            DgTeacherConstraints.SelectedIndex = 0;
+            _selectedTeacherForAvailability = _data.Teachers[0];
+            BuildTeacherAvailabilityGrid();
+        }
+    }
+
+    private void DgTeacherConstraints_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedTeacherForAvailability = DgTeacherConstraints.SelectedItem as Teacher;
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private void BuildTeacherAvailabilityGrid()
+    {
+        if (GridTeacherAvailability == null) return;
+        GridTeacherAvailability.Children.Clear();
+        GridTeacherAvailability.ColumnDefinitions.Clear();
+        GridTeacherAvailability.RowDefinitions.Clear();
+
+        if (_selectedTeacherForAvailability == null)
+        {
+            if (TxtSelectedTeacherForSlot != null)
+                TxtSelectedTeacherForSlot.Text = "🕐 Lütfen tablodan bir öğretmen seçin";
+            return;
+        }
+
+        if (TxtSelectedTeacherForSlot != null)
+            TxtSelectedTeacherForSlot.Text = $"🕐 {_selectedTeacherForAvailability.Name} ({_selectedTeacherForAvailability.Branch}) — Boş Gün: {_selectedTeacherForAvailability.PreferredFreeDayName}";
+
+        int nDays = _data.Constraints.DaysPerWeek;
+        int nHours = _data.Constraints.HoursPerDay;
+
+        // 1. Sütun Tanımları: 85px Saat Sütunu + nDays eşit Gün Sütunları
+        GridTeacherAvailability.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(85) });
+        for (int d = 0; d < nDays; d++)
+        {
+            GridTeacherAvailability.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+
+        // 2. Satır Tanımları: 36px Gün Başlıkları + her ders saati için 48px
+        GridTeacherAvailability.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
+        for (int h = 0; h < nHours; h++)
+        {
+            GridTeacherAvailability.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
+        }
+
+        // 3. Sol Üst Köşe: "Saat / Gün" Başlığı
+        var cornerHeader = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Margin = new Thickness(1),
+            Child = new TextBlock
+            {
+                Text = "Saat / Gün",
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139))
+            }
+        };
+        Grid.SetRow(cornerHeader, 0);
+        Grid.SetColumn(cornerHeader, 0);
+        GridTeacherAvailability.Children.Add(cornerHeader);
+
+        // 4. Gün Başlıkları (PAZARTESİ, SALI, ÇARŞAMBA...) - Tıklanabilir: Tüm günü aç/kapat
+        for (int d = 0; d < nDays; d++)
+        {
+            int dayIndex = d;
+            var dayHeader = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(248, 250, 252)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Margin = new Thickness(1),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"{TimeSlot.DayNames[d]} gününün tüm saatlerini topluca açmak / kapatmak için tıklayın"
+            };
+
+            var dayPanel = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            dayPanel.Children.Add(new TextBlock
+            {
+                Text = TimeSlot.DayNames[d].ToUpperInvariant(),
+                FontWeight = FontWeights.Bold,
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(30, 41, 59)),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+
+            dayHeader.Child = dayPanel;
+            dayHeader.MouseDown += (s, ev) => ToggleWholeDay(dayIndex);
+
+            Grid.SetRow(dayHeader, 0);
+            Grid.SetColumn(dayHeader, d + 1);
+            GridTeacherAvailability.Children.Add(dayHeader);
+        }
+
+        // 5. Ders Saati Başlıkları (1. Ders, 08:30-09:10...) - Tıklanabilir: Haftalık o saati aç/kapat
+        for (int h = 0; h < nHours; h++)
+        {
+            int hourIndex = h;
+            var hourHeader = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(248, 250, 252)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Margin = new Thickness(1),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"{h + 1}. ders saatini haftalık olarak açmak / kapatmak için tıklayın"
+            };
+
+            var hourPanel = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            hourPanel.Children.Add(new TextBlock
+            {
+                Text = $"{h + 1}. Ders",
+                FontWeight = FontWeights.Bold,
+                FontSize = 11,
+                Foreground = new SolidColorBrush(Color.FromRgb(51, 65, 85)),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            hourPanel.Children.Add(new TextBlock
+            {
+                Text = GetHourTime(h),
+                FontSize = 9,
+                Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+
+            hourHeader.Child = hourPanel;
+            hourHeader.MouseDown += (s, ev) => ToggleWholeHour(hourIndex);
+
+            Grid.SetRow(hourHeader, h + 1);
+            Grid.SetColumn(hourHeader, 0);
+            GridTeacherAvailability.Children.Add(hourHeader);
+        }
+
+        // 6. Ders Hücreleri (Ana Ekran Tarzı Renkli Kartlar ve Müsaitlik Durumları)
+        for (int h = 0; h < nHours; h++)
+        {
+            for (int d = 0; d < nDays; d++)
+            {
+                int slotDay = d;
+                int slotHour = h;
+
+                // Öğretmenin mevcut programda atanmış dersi var mı?
+                var assignedCell = _data.Solution.FirstOrDefault(c =>
+                    (c.TeacherId == _selectedTeacherForAvailability.Id || c.TeacherName == _selectedTeacherForAvailability.Name)
+                    && c.Day == slotDay && c.Hour == slotHour);
+
+                // Bu saat kapalı mı?
+                bool isFreeDay = _selectedTeacherForAvailability.PreferredFreeDay == slotDay;
+                bool isExplicitUnavailable = _selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == slotDay && s.Hour == slotHour);
+                bool isUnavailable = isFreeDay || isExplicitUnavailable;
+
+                var cellBorder = new Border
+                {
+                    Margin = new Thickness(2),
+                    CornerRadius = new CornerRadius(6),
+                    BorderThickness = new Thickness(1.5),
+                    Cursor = System.Windows.Input.Cursors.Hand
+                };
+
+                var cellPanel = new StackPanel
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(3)
+                };
+
+                if (isUnavailable)
+                {
+                    // 🟥 KAPALI HÜCRE
+                    cellBorder.Background = new SolidColorBrush(Color.FromRgb(254, 226, 226)); // Açık Kırmızı
+                    cellBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(239, 68, 68));  // Kırmızı Kenarlık
+                    cellBorder.ToolTip = "Bu saat KAPALI (ders verilemez). Müsait yapmak için tıklayın.";
+
+                    cellPanel.Children.Add(new TextBlock
+                    {
+                        Text = "❌ KAPALI",
+                        FontWeight = FontWeights.Bold,
+                        FontSize = 11,
+                        Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38)),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    });
+
+                    string subReason = isFreeDay ? "(Boş Gün)" : "Ders Verilemez";
+                    if (assignedCell != null)
+                    {
+                        subReason += $" - {assignedCell.ClassName} ({assignedCell.SubjectName})";
+                    }
+
+                    cellPanel.Children.Add(new TextBlock
+                    {
+                        Text = subReason,
+                        FontSize = 9,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(185, 28, 28)),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                }
+                else if (assignedCell != null)
+                {
+                    // 🟦 MÜSAİT VE PROGRAMDA DERS ATANMIŞ (Ana ekrandaki gibi renkli kart!)
+                    Color color = Colors.DodgerBlue;
+                    try
+                    {
+                        color = (Color)ColorConverter.ConvertFromString(assignedCell.SubjectColor);
+                    }
+                    catch { }
+
+                    cellBorder.Background = new SolidColorBrush(color);
+                    cellBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(220, color.R, color.G, color.B));
+                    cellBorder.ToolTip = $"{assignedCell.SubjectName} ({assignedCell.ClassName}) - Mevcut atanmış ders. Bu saati öğretmene kapatmak için tıklayın.";
+
+                    cellPanel.Children.Add(new TextBlock
+                    {
+                        Text = assignedCell.SubjectName,
+                        FontWeight = FontWeights.Bold,
+                        FontSize = 11,
+                        Foreground = Brushes.White,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+
+                    cellPanel.Children.Add(new TextBlock
+                    {
+                        Text = assignedCell.ClassName,
+                        FontSize = 10,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    });
+
+                    cellPanel.Children.Add(new TextBlock
+                    {
+                        Text = "✓ Müsait (Tıkla: Kapat)",
+                        FontSize = 8,
+                        Foreground = new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    });
+                }
+                else
+                {
+                    // 🟩 MÜSAİT VE BOŞ SAAT (Ders Atanabilir)
+                    cellBorder.Background = new SolidColorBrush(Color.FromRgb(240, 253, 244)); // Açık Yeşil
+                    cellBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(134, 239, 172)); // Yeşil Kenarlık
+                    cellBorder.ToolTip = "MÜSAİT SAAT (Ders atanabilir). Kapatmak için tıklayın.";
+
+                    cellPanel.Children.Add(new TextBlock
+                    {
+                        Text = "✓ MÜSAİT",
+                        FontWeight = FontWeights.Bold,
+                        FontSize = 11,
+                        Foreground = new SolidColorBrush(Color.FromRgb(22, 163, 74)),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    });
+
+                    cellPanel.Children.Add(new TextBlock
+                    {
+                        Text = "(Boş Saat)",
+                        FontSize = 9,
+                        Foreground = new SolidColorBrush(Color.FromRgb(21, 128, 61)),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    });
+                }
+
+                cellBorder.Child = cellPanel;
+
+                // Tıklama ile Müsait / Kapalı geçişi
+                cellBorder.MouseDown += (s, ev) =>
+                {
+                    if (isUnavailable)
+                    {
+                        // Kapalıysa -> Aç
+                        if (isFreeDay)
+                        {
+                            // Boş gün olarak işaretlenmiş günde tek bir saat açılıyorsa:
+                            // Tercih edilen boş günü sıfırla, günün diğer saatlerini kapalı olarak kaydet
+                            _selectedTeacherForAvailability.PreferredFreeDay = -1;
+                            for (int otherH = 0; otherH < nHours; otherH++)
+                            {
+                                if (otherH != slotHour)
+                                {
+                                    if (!_selectedTeacherForAvailability.UnavailableSlots.Any(slot => slot.Day == slotDay && slot.Hour == otherH))
+                                        _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(slotDay, otherH));
+                                }
+                            }
+                        }
+                        else
+                        {
+                            _selectedTeacherForAvailability.UnavailableSlots.RemoveAll(slot => slot.Day == slotDay && slot.Hour == slotHour);
+                        }
+                    }
+                    else
+                    {
+                        // Müsaitse -> Kapat
+                        if (!_selectedTeacherForAvailability.UnavailableSlots.Any(slot => slot.Day == slotDay && slot.Hour == slotHour))
+                        {
+                            _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(slotDay, slotHour));
+                        }
+                    }
+
+                    BuildTeacherAvailabilityGrid();
+                };
+
+                Grid.SetRow(cellBorder, h + 1);
+                Grid.SetColumn(cellBorder, d + 1);
+                GridTeacherAvailability.Children.Add(cellBorder);
+            }
+        }
+    }
+
+    private void ToggleWholeDay(int day)
+    {
+        if (_selectedTeacherForAvailability == null) return;
+        int nHours = _data.Constraints.HoursPerDay;
+
+        bool allUnavailable = true;
+        for (int h = 0; h < nHours; h++)
+        {
+            bool isSlotUnavail = _selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == day && s.Hour == h)
+                                 || _selectedTeacherForAvailability.PreferredFreeDay == day;
+            if (!isSlotUnavail)
+            {
+                allUnavailable = false;
+                break;
+            }
+        }
+
+        if (allUnavailable)
+        {
+            _selectedTeacherForAvailability.UnavailableSlots.RemoveAll(s => s.Day == day);
+            if (_selectedTeacherForAvailability.PreferredFreeDay == day)
+                _selectedTeacherForAvailability.PreferredFreeDay = -1;
+        }
+        else
+        {
+            for (int h = 0; h < nHours; h++)
+            {
+                if (!_selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == day && s.Hour == h))
+                    _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(day, h));
+            }
+        }
+
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private void ToggleWholeHour(int hour)
+    {
+        if (_selectedTeacherForAvailability == null) return;
+        int nDays = _data.Constraints.DaysPerWeek;
+
+        bool allUnavailable = true;
+        for (int d = 0; d < nDays; d++)
+        {
+            bool isSlotUnavail = _selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == d && s.Hour == hour)
+                                 || _selectedTeacherForAvailability.PreferredFreeDay == d;
+            if (!isSlotUnavail)
+            {
+                allUnavailable = false;
+                break;
+            }
+        }
+
+        if (allUnavailable)
+        {
+            _selectedTeacherForAvailability.UnavailableSlots.RemoveAll(s => s.Hour == hour);
+        }
+        else
+        {
+            for (int d = 0; d < nDays; d++)
+            {
+                if (!_selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == d && s.Hour == hour))
+                    _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(d, hour));
+            }
+        }
+
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private void BtnMakeAllAvailable_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedTeacherForAvailability == null) return;
+        _selectedTeacherForAvailability.UnavailableSlots.Clear();
+        _selectedTeacherForAvailability.PreferredFreeDay = -1;
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private void BtnCloseMorning_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedTeacherForAvailability == null) return;
+        int nDays = _data.Constraints.DaysPerWeek;
+        for (int d = 0; d < nDays; d++)
+        {
+            if (!_selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == d && s.Hour == 0))
+                _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(d, 0));
+        }
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private void BtnCloseAfternoon_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedTeacherForAvailability == null) return;
+        int nDays = _data.Constraints.DaysPerWeek;
+        int lastHour = _data.Constraints.HoursPerDay - 1;
+        for (int d = 0; d < nDays; d++)
+        {
+            if (!_selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == d && s.Hour == lastHour))
+                _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(d, lastHour));
+        }
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private void BtnMakeMorningOnly_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedTeacherForAvailability == null) return;
+        int nDays = _data.Constraints.DaysPerWeek;
+        int nHours = _data.Constraints.HoursPerDay;
+        // Sabah saatlerini aç (İlk 4 saat: 0..3)
+        _selectedTeacherForAvailability.UnavailableSlots.RemoveAll(s => s.Hour < 4);
+        // Öğleden sonraki saatleri kapat (4..nHours-1)
+        for (int d = 0; d < nDays; d++)
+        {
+            for (int h = 4; h < nHours; h++)
+            {
+                if (!_selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == d && s.Hour == h))
+                    _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(d, h));
+            }
+        }
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private void BtnMakeAfternoonOnly_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedTeacherForAvailability == null) return;
+        int nDays = _data.Constraints.DaysPerWeek;
+        int nHours = _data.Constraints.HoursPerDay;
+        int afternoonStart = Math.Max(0, nHours - 4);
+        // Öğleden sonra saatlerini aç (Son 4 saat)
+        _selectedTeacherForAvailability.UnavailableSlots.RemoveAll(s => s.Hour >= afternoonStart);
+        // Sabah saatlerini kapat (0..afternoonStart-1)
+        for (int d = 0; d < nDays; d++)
+        {
+            for (int h = 0; h < afternoonStart; h++)
+            {
+                if (!_selectedTeacherForAvailability.UnavailableSlots.Any(s => s.Day == d && s.Hour == h))
+                    _selectedTeacherForAvailability.UnavailableSlots.Add(new TimeSlot(d, h));
+            }
+        }
+        BuildTeacherAvailabilityGrid();
+    }
+
+    private string GetHourTime(int hour)
+    {
+        return _data.GetHourTime(hour);
+    }
+
+
+    private void CmbFreeDay_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        if (sender is ComboBox cmb && cmb.DataContext is Teacher teacher && cmb.SelectedItem is string selectedDay)
+        {
+            teacher.PreferredFreeDayName = selectedDay;
+            if (_selectedTeacherForAvailability == teacher)
+            {
+                BuildTeacherAvailabilityGrid();
+            }
+        }
+    }
+
+    private void BtnSave_Click(object sender, RoutedEventArgs e)
+    {
+        var c = _data.Constraints;
+
+        if (int.TryParse(TxtDaysPerWeek.Text, out int days) && days is >= 1 and <= 7)
+            c.DaysPerWeek = days;
+
+        if (int.TryParse(TxtHoursPerDay.Text, out int hours) && hours is >= 1 and <= 12)
+            c.HoursPerDay = hours;
+
+        if (int.TryParse(TxtSolverTimeout.Text.Trim(), out int timeout) && timeout >= 0)
+            c.SolverTimeoutSeconds = timeout;
+
+        if (int.TryParse(TxtMaxTotalGapsPerDay.Text, out int maxGaps))
+            c.MaxTotalGapsPerDay = maxGaps;
+
+        if (int.TryParse(TxtMaxGapsPerWeek.Text, out int maxWeekGaps))
+            c.MaxGapsPerWeek = maxWeekGaps;
+
+        c.SpreadLessonsOverDays = ChkSpreadLessons.IsChecked == true;
+        c.EnforceMinDaySpanBetweenBlocks = ChkMinDaySpan.IsChecked == true;
+        c.AllowClassGaps = ChkAllowClassGaps.IsChecked != true; // False = no gaps allowed
+        c.EnforceClassDailyBalance = ChkClassDailyBalance.IsChecked == true;
+        c.PreferHardLessonsInMorning = ChkPreferHardLessons.IsChecked == true;
+        c.PreventHeavyDaysForClasses = ChkPreventHeavyDays.IsChecked == true;
+        c.ProtectPostPhysicalEducation = ChkProtectPostPE.IsChecked == true;
+        c.EnforceTeacherMinDailyLessons = ChkTeacherMinDaily.IsChecked == true;
+        c.EnforceTeacherMaxDaysPerWeek = ChkTeacherMaxDays.IsChecked == true;
+
+        switch (CmbConsecutiveGaps.SelectedIndex)
+        {
+            case 0: c.MaxConsecutiveGaps = 1; break;
+            case 1: c.MaxConsecutiveGaps = 0; break;
+            case 2: c.MaxConsecutiveGaps = 2; break;
+            case 3: c.MaxConsecutiveGaps = 99; break;
+        }
+
+        // Çubuklardan (Slider) belirlenen tam yüzdelik değerler doğrudan kısıtlamalara aktarılır
+        c.MaxConsecutiveGapsWeight = (int)Math.Round(SldConsecutiveGapsWeight.Value);
+        c.KeepTeachersAtSchoolFullDay = ChkKeepTeachersFullDay.IsChecked == true;
+        c.SpreadFullDayWeight = (int)Math.Round(SldSpreadFullDayWeight.Value);
+        c.ClassDailyBalanceWeight = (int)Math.Round(SldClassDailyBalanceWeight.Value);
+        c.TeacherMinDailyLessonsWeight = (int)Math.Round(SldTeacherMinDailyWeight.Value);
+        c.PreferHardLessonsWeight = (int)Math.Round(SldPreferHardLessonsWeight.Value);
+        c.ProtectPostPEWeight = (int)Math.Round(SldProtectPostPEWeight.Value);
+
+        // Yeni kısıtlamaların ayarlarını kaydet
+        c.EnforceTeacherDailyBalance = ChkTeacherDailyBalance.IsChecked == true;
+        c.TeacherDailyBalanceWeight = (int)Math.Round(SldTeacherDailyBalanceWeight.Value);
+
+        c.PreventConsecutiveHeavyLessons = ChkPreventConsecutiveHeavy.IsChecked == true;
+        c.ConsecutiveHeavyLessonsWeight = (int)Math.Round(SldPreventConsecutiveHeavyWeight.Value);
+
+        c.PreventConsecutiveSameClassLessons = ChkPreventConsecutiveSameClass.IsChecked == true;
+        c.ConsecutiveSameClassLessonsWeight = (int)Math.Round(SldPreventConsecutiveSameClassWeight.Value);
+
+        c.SynchronizeSpecificSubject = ChkSynchronizeSubject.IsChecked == true;
+        c.SynchronizedSubjectName = TxtSyncSubjectName.Text?.Trim() ?? "Rehberlik";
+        if (CmbSyncDay.SelectedItem is ComboBoxItem dayItem && int.TryParse(dayItem.Tag?.ToString(), out int sDay))
+            c.SynchronizedDay = sDay;
+        if (CmbSyncHour.SelectedItem is ComboBoxItem hourItem && int.TryParse(hourItem.Tag?.ToString(), out int sHour))
+            c.SynchronizedHour = sHour;
+        c.SynchronizeSubjectWeight = (int)Math.Round(SldSynchronizeSubjectWeight.Value);
+
+        // Commit DataGrid edits
+        DgTeacherConstraints.CommitEdit(DataGridEditingUnit.Row, true);
+        DgClassConstraints.CommitEdit(DataGridEditingUnit.Row, true);
+        DgSubjectConstraints.CommitEdit(DataGridEditingUnit.Row, true);
+
+        ModernMessageBox.ShowSuccess("Tüm okul, öğretmen, sınıf ve ders kısıtlamaları başarıyla kaydedildi!\nOtomatik dağıtım bu kurallara göre çalışacaktır.", "Kısıtlamalar Kaydedildi", this);
+
+        DialogResult = true;
+        Close();
+    }
+
+    private void BtnCancel_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    // YÜZDELİK ÇUBUKLAR (SLIDER) VE HIZLI SEÇİM (PRESET) ÇİFT YÖNLÜ SENKRONİZASYONU
+    private bool _isUpdatingWeights = false;
+
+    private void SetupWeightControl(Slider slider, TextBlock textBlock, ComboBox comboBox, int initialValue)
+    {
+        _isUpdatingWeights = true;
+        int val = Math.Clamp(initialValue, 0, 100);
+        slider.Value = val;
+        textBlock.Text = $"%{val}";
+        UpdateComboFromValue(comboBox, val);
+        _isUpdatingWeights = false;
+    }
+
+    private static void UpdateComboFromValue(ComboBox comboBox, int value)
+    {
+        int index = value switch
+        {
+            100 => 0,
+            80 => 1,
+            50 => 2,
+            25 => 3,
+            0 => 4,
+            _ => 5 // Özel Seviye
+        };
+        if (comboBox.SelectedIndex != index)
+        {
+            comboBox.SelectedIndex = index;
+        }
+    }
+
+    private void SldWeight_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded || _isUpdatingWeights) return;
+        if (sender is not Slider slider) return;
+
+        int intVal = (int)Math.Round(slider.Value);
+
+        _isUpdatingWeights = true;
+        if (slider == SldConsecutiveGapsWeight && TxtConsecutiveGapsWeight != null && CmbConsecutiveGapsWeight != null)
+        {
+            TxtConsecutiveGapsWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbConsecutiveGapsWeight, intVal);
+        }
+        else if (slider == SldSpreadFullDayWeight && TxtSpreadFullDayWeight != null && CmbSpreadFullDayWeight != null)
+        {
+            TxtSpreadFullDayWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbSpreadFullDayWeight, intVal);
+        }
+        else if (slider == SldClassDailyBalanceWeight && TxtClassDailyBalanceWeight != null && CmbClassDailyBalanceWeight != null)
+        {
+            TxtClassDailyBalanceWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbClassDailyBalanceWeight, intVal);
+        }
+        else if (slider == SldTeacherMinDailyWeight && TxtTeacherMinDailyWeight != null && CmbTeacherMinDailyWeight != null)
+        {
+            TxtTeacherMinDailyWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbTeacherMinDailyWeight, intVal);
+        }
+        else if (slider == SldPreferHardLessonsWeight && TxtPreferHardLessonsWeight != null && CmbPreferHardLessonsWeight != null)
+        {
+            TxtPreferHardLessonsWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbPreferHardLessonsWeight, intVal);
+        }
+        else if (slider == SldProtectPostPEWeight && TxtProtectPostPEWeight != null && CmbProtectPostPEWeight != null)
+        {
+            TxtProtectPostPEWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbProtectPostPEWeight, intVal);
+        }
+        else if (slider == SldTeacherDailyBalanceWeight && TxtTeacherDailyBalanceWeight != null && CmbTeacherDailyBalanceWeight != null)
+        {
+            TxtTeacherDailyBalanceWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbTeacherDailyBalanceWeight, intVal);
+        }
+        else if (slider == SldPreventConsecutiveHeavyWeight && TxtPreventConsecutiveHeavyWeight != null && CmbPreventConsecutiveHeavyWeight != null)
+        {
+            TxtPreventConsecutiveHeavyWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbPreventConsecutiveHeavyWeight, intVal);
+        }
+        else if (slider == SldSynchronizeSubjectWeight && TxtSynchronizeSubjectWeight != null && CmbSynchronizeSubjectWeight != null)
+        {
+            TxtSynchronizeSubjectWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbSynchronizeSubjectWeight, intVal);
+        }
+        else if (slider == SldPreventConsecutiveSameClassWeight && TxtPreventConsecutiveSameClassWeight != null && CmbPreventConsecutiveSameClassWeight != null)
+        {
+            TxtPreventConsecutiveSameClassWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbPreventConsecutiveSameClassWeight, intVal);
+        }
+        _isUpdatingWeights = false;
+    }
+
+    private void CmbWeight_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isUpdatingWeights) return;
+        if (sender is not ComboBox combo || combo.SelectedItem is not ComboBoxItem item) return;
+
+        if (item.Tag is string tagStr && int.TryParse(tagStr, out int targetVal) && targetVal >= 0)
+        {
+            _isUpdatingWeights = true;
+            if (combo == CmbConsecutiveGapsWeight && SldConsecutiveGapsWeight != null && TxtConsecutiveGapsWeight != null)
+            {
+                SldConsecutiveGapsWeight.Value = targetVal;
+                TxtConsecutiveGapsWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbSpreadFullDayWeight && SldSpreadFullDayWeight != null && TxtSpreadFullDayWeight != null)
+            {
+                SldSpreadFullDayWeight.Value = targetVal;
+                TxtSpreadFullDayWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbClassDailyBalanceWeight && SldClassDailyBalanceWeight != null && TxtClassDailyBalanceWeight != null)
+            {
+                SldClassDailyBalanceWeight.Value = targetVal;
+                TxtClassDailyBalanceWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbTeacherMinDailyWeight && SldTeacherMinDailyWeight != null && TxtTeacherMinDailyWeight != null)
+            {
+                SldTeacherMinDailyWeight.Value = targetVal;
+                TxtTeacherMinDailyWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbPreferHardLessonsWeight && SldPreferHardLessonsWeight != null && TxtPreferHardLessonsWeight != null)
+            {
+                SldPreferHardLessonsWeight.Value = targetVal;
+                TxtPreferHardLessonsWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbProtectPostPEWeight && SldProtectPostPEWeight != null && TxtProtectPostPEWeight != null)
+            {
+                SldProtectPostPEWeight.Value = targetVal;
+                TxtProtectPostPEWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbTeacherDailyBalanceWeight && SldTeacherDailyBalanceWeight != null && TxtTeacherDailyBalanceWeight != null)
+            {
+                SldTeacherDailyBalanceWeight.Value = targetVal;
+                TxtTeacherDailyBalanceWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbPreventConsecutiveHeavyWeight && SldPreventConsecutiveHeavyWeight != null && TxtPreventConsecutiveHeavyWeight != null)
+            {
+                SldPreventConsecutiveHeavyWeight.Value = targetVal;
+                TxtPreventConsecutiveHeavyWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbSynchronizeSubjectWeight && SldSynchronizeSubjectWeight != null && TxtSynchronizeSubjectWeight != null)
+            {
+                SldSynchronizeSubjectWeight.Value = targetVal;
+                TxtSynchronizeSubjectWeight.Text = $"%{targetVal}";
+            }
+            else if (combo == CmbPreventConsecutiveSameClassWeight && SldPreventConsecutiveSameClassWeight != null && TxtPreventConsecutiveSameClassWeight != null)
+            {
+                SldPreventConsecutiveSameClassWeight.Value = targetVal;
+                TxtPreventConsecutiveSameClassWeight.Text = $"%{targetVal}";
+            }
+            _isUpdatingWeights = false;
+        }
+    }
+}

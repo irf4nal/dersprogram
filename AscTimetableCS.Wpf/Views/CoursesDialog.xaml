@@ -1,0 +1,273 @@
+<Window x:Class="AscTimetableCS.Wpf.Views.CoursesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="🎯 Destekleme ve Yetiştirme Kursları (DYK) Yönetimi" 
+        Height="680" Width="1040"
+        MinHeight="580" MinWidth="900"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI"
+        Background="#F1F5F9">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="PurpleBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#7C3AED"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="DangerBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#EF4444"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#475569"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- 1. Üst Başlık -->
+            <RowDefinition Height="Auto"/> <!-- 2. Kurs Genel Ayarları Kartı -->
+            <RowDefinition Height="*"/>    <!-- 3. Kurs Ekleme Formu & Liste -->
+            <RowDefinition Height="Auto"/> <!-- 4. Alt Durum Çubuğu & Kapat -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. ÜST HEADER -->
+        <Border Grid.Row="0" Background="White" CornerRadius="8" Padding="14" Margin="0,0,0,12" BorderBrush="#E2E8F0" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="🎯 Ders Dışı / Destekleme ve Yetiştirme Kursları (DYK)" FontSize="17" FontWeight="Bold" Foreground="#0F172A"/>
+                    <TextBlock Text="Normal ders programının bitiminden sonra yapılan kursları öğretmen, ders ve sınıf bazında serbestçe tanımlayın. Kurslar çizelgede normal derslerin altında 'Kurs 1. Ders', 'Kurs 2. Ders' olarak yer alır ve çıktılarda görünür." 
+                               FontSize="12" Foreground="#64748B" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <Border Grid.Column="1" Background="#F3E8FF" CornerRadius="6" Padding="12,6" VerticalAlignment="Center">
+                    <TextBlock Text="Manuel Atama (Algoritma Dışı)" Foreground="#7C3AED" FontWeight="Bold" FontSize="11"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 2. KURS GENEL AYARLARI KARTI -->
+        <Border Grid.Row="1" Background="White" CornerRadius="8" Padding="14" Margin="0,0,0,12" BorderBrush="#E2E8F0" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Kurs Modülü Aktif mi? -->
+                <CheckBox x:Name="ChkCourseEnabled" Grid.Column="0" Content="Kurs Modülü Aktif" FontWeight="Bold" FontSize="13" 
+                          VerticalAlignment="Center" Margin="0,0,24,0" Checked="SettingChanged" Unchecked="SettingChanged"/>
+
+                <!-- Günlük Kurs Ders Saati -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
+                    <TextBlock Text="Günde Kaç Saat Kurs:" FontWeight="SemiBold" FontSize="12" Foreground="#334155" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="CmbHoursPerDay" Width="130" Padding="6,4" SelectionChanged="CmbHoursPerDay_SelectionChanged">
+                        <ComboBoxItem Content="1 Ders Saati" Tag="1"/>
+                        <ComboBoxItem Content="2 Ders Saati" Tag="2" IsSelected="True"/>
+                        <ComboBoxItem Content="3 Ders Saati" Tag="3"/>
+                        <ComboBoxItem Content="4 Ders Saati" Tag="4"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <!-- Kurs Günleri -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="Kurs Yapılan Günler:" FontWeight="SemiBold" FontSize="12" Foreground="#334155" Margin="0,0,0,4"/>
+                    <WrapPanel x:Name="DaysWrapPanel">
+                        <CheckBox x:Name="ChkDay0" Content="Pzt" Margin="0,0,12,0" IsChecked="True" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                        <CheckBox x:Name="ChkDay1" Content="Salı" Margin="0,0,12,0" IsChecked="True" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                        <CheckBox x:Name="ChkDay2" Content="Çar" Margin="0,0,12,0" IsChecked="True" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                        <CheckBox x:Name="ChkDay3" Content="Per" Margin="0,0,12,0" IsChecked="True" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                        <CheckBox x:Name="ChkDay4" Content="Cuma" Margin="0,0,12,0" IsChecked="True" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                        <CheckBox x:Name="ChkDay5" Content="Cmt" Margin="0,0,12,0" IsChecked="False" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                        <CheckBox x:Name="ChkDay6" Content="Pazar" Margin="0,0,12,0" IsChecked="False" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                    </WrapPanel>
+                </StackPanel>
+
+                <!-- Bilgi Rozeti -->
+                <Border Grid.Column="3" Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="10,6" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtSettingsSummary" Text="Günde 2 saat kurs planlanabilir" FontSize="11" Foreground="#475569" FontWeight="SemiBold"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 3. ANA İÇERİK: SOLDA KURS SEANSI EKLEME FORMU, SAĞDA TANIMLI KURSLAR LİSTESİ -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340"/> <!-- Kurs Ekleme Formu -->
+                <ColumnDefinition Width="*"/>   <!-- Kurs Tablosu / Listesi -->
+            </Grid.ColumnDefinitions>
+
+            <!-- SOL FORM: Kurs Seansı Ekle / Düzenle -->
+            <Border Grid.Column="0" Background="White" CornerRadius="8" Padding="14" Margin="0,0,12,0" BorderBrush="#E2E8F0" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock x:Name="TxtFormTitle" Text="➕ Yeni Kurs Seansı Ekle" FontWeight="Bold" FontSize="14" Foreground="#0F172A" Margin="0,0,0,10"/>
+
+                        <!-- Öğretmen Seçimi -->
+                        <TextBlock Text="Öğretmen:" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="CmbTeacher" Padding="8,6" FontSize="12" Margin="0,0,0,10"/>
+
+                        <!-- Ders Seçimi -->
+                        <TextBlock Text="Ders:" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="CmbSubject" Padding="8,6" FontSize="12" Margin="0,0,0,10"/>
+
+                        <!-- Sınıf / Kurs Grubu Adı -->
+                        <TextBlock Text="Sınıf veya Kurs Grubu:" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="CmbClassOrGroup" IsEditable="True" Padding="8,6" FontSize="12" Margin="0,0,0,10" 
+                                  ToolTip="Listeden bir sınıf seçebilir veya 'DYK Matematik 1' gibi özel bir grup adı yazabilirsiniz"/>
+
+                        <!-- Gün Seçimi -->
+                        <TextBlock Text="Gün:" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="CmbDay" Padding="8,6" FontSize="12" Margin="0,0,0,10">
+                            <ComboBoxItem Content="Pazartesi" Tag="0" IsSelected="True"/>
+                            <ComboBoxItem Content="Salı" Tag="1"/>
+                            <ComboBoxItem Content="Çarşamba" Tag="2"/>
+                            <ComboBoxItem Content="Perşembe" Tag="3"/>
+                            <ComboBoxItem Content="Cuma" Tag="4"/>
+                            <ComboBoxItem Content="Cumartesi" Tag="5"/>
+                            <ComboBoxItem Content="Pazar" Tag="6"/>
+                        </ComboBox>
+
+                        <!-- Kurs Saati -->
+                        <TextBlock Text="Kurs Saati:" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="CmbCourseHour" Padding="8,6" FontSize="12" Margin="0,0,0,10"/>
+
+                        <!-- Derslik / Salon (Opsiyonel) -->
+                        <TextBlock Text="Derslik / Özel Alan (Opsiyonel):" FontSize="12" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="CmbClassroom" IsEditable="True" Padding="8,6" FontSize="12" Margin="0,0,0,16"/>
+
+                        <!-- Ekle / Güncelle Butonları -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="BtnAddSession" Grid.Column="0" Content="➕ Kurs Seansını Kaydet" Style="{StaticResource PurpleBtn}" Padding="14,9" FontSize="13" Click="BtnAddSession_Click"/>
+                            <Button x:Name="BtnCancelEdit" Grid.Column="1" Content="✕ Vazgeç" Style="{StaticResource SecondaryBtn}" Padding="12,9" FontSize="12" Margin="8,0,0,0" Visibility="Collapsed" Click="BtnCancelEdit_Click" ToolTip="Düzenlemeyi iptal et ve yeni kayıt moduna dön"/>
+                        </Grid>
+
+                        <!-- Bilgi İpucu -->
+                        <Border Background="#F3F4F6" CornerRadius="6" Padding="10" Margin="0,16,0,0">
+                            <TextBlock Text="💡 İpucu: Listeden bir kursu seçip 'Düzenle' butonuna tıklayarak veya satıra çift tıklayarak bilgilerini kolayca güncelleyebilirsiniz." 
+                                       FontSize="11" Foreground="#4B5563" TextWrapping="Wrap"/>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- SAĞ TABLO: Tanımlı Kurslar -->
+            <Border Grid.Column="1" Background="White" CornerRadius="8" Padding="14" BorderBrush="#E2E8F0" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="📋 Planlanan Kurs Seansları" FontWeight="Bold" FontSize="14" Foreground="#0F172A"/>
+                            <TextBlock x:Name="TxtCourseCountBadge" Text="(0 Kurs)" Foreground="#64748B" FontSize="12" Margin="8,2,0,0"/>
+                        </StackPanel>
+
+                        <Button Grid.Column="1" Content="🗑️ Tüm Kursları Temizle" Style="{StaticResource DangerBtn}" Padding="10,5" FontSize="11" Click="BtnClearAllCourses_Click"/>
+                    </Grid>
+
+                    <!-- Kurs Seansları Tablosu -->
+                    <DataGrid x:Name="DgCourses" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
+                              IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              RowHeight="36" BorderThickness="1" BorderBrush="#E2E8F0" Background="White"
+                              MouseDoubleClick="DgCourses_MouseDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Gün" Binding="{Binding DayName}" Width="90"/>
+                            <DataGridTextColumn Header="Saat" Binding="{Binding HourName}" Width="100"/>
+                            <DataGridTextColumn Header="Öğretmen" Binding="{Binding TeacherName}" Width="150"/>
+                            <DataGridTemplateColumn Header="Ders" Width="150">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="12" Height="12" CornerRadius="6" Margin="4,0,8,0" Background="{Binding SubjectColor}"/>
+                                            <TextBlock Text="{Binding SubjectName}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Sınıf / Grup" Binding="{Binding ClassOrGroupName}" Width="130"/>
+                            <DataGridTextColumn Header="Derslik" Binding="{Binding ClassroomName}" Width="90"/>
+                            <DataGridTemplateColumn Header="İşlem" Width="140">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Button Content="✏️ Düzenle" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="11" Margin="0,0,6,0"
+                                                    Click="BtnEditCourse_Click" Tag="{Binding Id}"/>
+                                            <Button Content="Sil" Style="{StaticResource DangerBtn}" Padding="8,3" FontSize="11"
+                                                    Click="BtnDeleteCourse_Click" Tag="{Binding Id}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 4. ALT ÇUBUK -->
+        <Border Grid.Row="3" Background="White" CornerRadius="8" Padding="12,10" Margin="0,12,0,0" BorderBrush="#E2E8F0" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="TxtStatus" Grid.Column="0" Text="Kurslar haftalık çizelgenin altında ve raporlarda otomatik gösterilir." 
+                           VerticalAlignment="Center" FontSize="12" Foreground="#64748B"/>
+
+                <Button Grid.Column="1" Content="💾 Kaydet ve Kapat" Style="{StaticResource SuccessBtn}" Padding="16,8" FontSize="13" Click="BtnClose_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

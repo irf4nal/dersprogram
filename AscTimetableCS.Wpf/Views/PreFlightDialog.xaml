@@ -1,0 +1,123 @@
+﻿<Window x:Class="AscTimetableCS.Wpf.Views.PreFlightDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="✔️ Dağıtım Öncesi Doğrulama ve İmkansızlık Analizi" 
+        Height="600" Width="860"
+        MinHeight="500" MinWidth="750"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI"
+        Background="#F8FAFC">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#475569"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Başlık ve Durum Bannerı -->
+            <RowDefinition Height="*"/>    <!-- Kontrol Maddeleri Listesi -->
+            <RowDefinition Height="Auto"/> <!-- Alt Eylem Butonları -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. ÜST DURUM BANNERI -->
+        <Border x:Name="BannerStatus" Grid.Row="0" CornerRadius="8" Padding="14,12" Margin="0,0,0,14" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtBannerIcon" Text="✅" FontSize="26" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtBannerTitle" Text="TÜM VERİLER VE KISITLAMALAR KONTROL EDİLDİ" FontWeight="Bold" FontSize="14" Foreground="#065F46"/>
+                    <TextBlock x:Name="TxtBannerSubtitle" Text="DagitPro kurallarına göre matematiksel imkansızlıklar ve çelişkiler taranmıştır." FontSize="12" Foreground="#047857" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 2. KONTROL MADDELERİ LİSTESİ -->
+        <Border Grid.Row="1" Background="White" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1" Padding="6" Margin="0,0,0,14">
+            <ListView x:Name="LvIssues" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="#F1F5F9" BorderThickness="0,0,0,1" Padding="10,8" Margin="0,2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="34"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Şiddet İkonu -->
+                                <TextBlock Text="{Binding SeverityIcon}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0"/>
+
+                                <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <Border Background="#F1F5F9" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Category}" FontSize="11" FontWeight="Bold" Foreground="#475569"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="13" Foreground="#1E293B"/>
+                                    </StackPanel>
+
+                                    <TextBlock Text="{Binding Message}" FontSize="12" Foreground="#475569" TextWrapping="Wrap" Margin="0,0,0,4"/>
+
+                                    <!-- Çözüm Önerisi Kutucuğu -->
+                                    <Border Background="#EFF6FF" BorderBrush="#DBEAFE" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,2,0,0"
+                                            Visibility="{Binding RecommendationVisibility}">
+                                        <TextBlock Text="{Binding Recommendation, StringFormat='💡 Çözüm Önerisi: {0}'}" FontSize="11" Foreground="#1E40AF" TextWrapping="Wrap"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Border>
+
+        <!-- 3. ALT EYLEM BUTONLARI -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="TxtSummaryCounts" Text="0 Hata, 0 Uyarı" FontSize="12" FontWeight="SemiBold" Foreground="#64748B" VerticalAlignment="Center"/>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="Kapat" Style="{StaticResource SecondaryBtn}" Click="BtnCancel_Click" Margin="0,0,8,0"/>
+                <Button x:Name="BtnStartSolve" Content="⚡ Otomatik Dağıtımı Başlat" Style="{StaticResource SuccessBtn}" Click="BtnStartSolve_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

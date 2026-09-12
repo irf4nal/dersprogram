@@ -1,0 +1,302 @@
+﻿<Window x:Class="AscTimetableCS.Wpf.Views.TeacherBatchPreferenceDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DagitPro - Hızlı Öğretmen Tercih &amp; Boş Gün Matrisi" 
+        Height="700" Width="1100"
+        MinHeight="500" MinWidth="950"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI"
+        Background="#F1F5F9">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#475569"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="WarningBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#F59E0B"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- 1. Başlık & Araçlar -->
+            <RowDefinition Height="*"/>    <!-- 2. Matris Tablosu -->
+            <RowDefinition Height="Auto"/> <!-- 3. Alt Durum & Butonlar -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. BAŞLIK VE HIZLI İŞLEM PANELİ -->
+        <Border Grid.Row="0" Background="#1E293B" CornerRadius="8" Padding="16,12" Margin="0,0,0,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="👨‍🏫 ÖĞRETMEN TERCİH &amp; BOŞ GÜN MATRİSİ (HIZLI TOPLU GİRİŞ)" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                        <TextBlock Text="Tüm öğretmenlerin boş gün taleplerini tek ekrandan hızlıca düzenleyin. Yapılan seçimler öğretmen kartlarıyla anında ve tam uyumlu olarak eşitlenir." Foreground="#94A3B8" FontSize="11" Margin="0,3,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="🔄 Tüm Boş Günleri Sıfırla" Style="{StaticResource SecondaryBtn}" Padding="10,6" Margin="0,0,8,0" Click="BtnResetAllFreeDays_Click"/>
+                        <Button Content="⚡ 21 Saat Altına Boş Gün Öner" Style="{StaticResource WarningBtn}" Padding="10,6" Click="BtnSuggestFreeDays_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Canlı Arama ve İstatistik Şeridi -->
+                <Grid Grid.Row="1" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="320"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="#334155" CornerRadius="6" Padding="6,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="🔍 " VerticalAlignment="Center" FontSize="12"/>
+                            <TextBox Grid.Column="1" x:Name="TxtSearch" Background="Transparent" Foreground="White" BorderThickness="0"
+                                     FontSize="12" VerticalAlignment="Center" TextChanged="TxtSearch_TextChanged"
+                                     ToolTip="Öğretmen adı veya branşına göre filtreleyin"/>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Grid.Column="1" x:Name="TxtStatsInfo" Text="Yükleniyor..." Foreground="#CBD5E1" FontSize="12" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- 2. ANA MATRİS TABLOSU -->
+        <Border Grid.Row="1" Background="White" CornerRadius="8" BorderBrush="#CBD5E1" BorderThickness="1" Padding="4">
+            <DataGrid x:Name="DgTeacherMatrix" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                      GridLinesVisibility="Horizontal" HeadersVisibility="Column" HorizontalGridLinesBrush="#E2E8F0"
+                      RowHeight="44" Background="White" BorderThickness="0" SelectionMode="Single">
+                
+                <DataGrid.ColumnHeaderStyle>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="#0F172A"/>
+                        <Setter Property="Foreground" Value="White"/>
+                        <Setter Property="FontWeight" Value="Bold"/>
+                        <Setter Property="FontSize" Value="12"/>
+                        <Setter Property="Padding" Value="10,8"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                        <Setter Property="BorderBrush" Value="#334155"/>
+                        <Setter Property="BorderThickness" Value="0,0,1,0"/>
+                    </Style>
+                </DataGrid.ColumnHeaderStyle>
+
+                <DataGrid.Columns>
+                    <!-- Öğretmen Adı ve Branşı -->
+                    <DataGridTemplateColumn Header="Öğretmen / Branş" Width="220">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel VerticalAlignment="Center" Margin="8,2">
+                                    <TextBlock Text="{Binding Teacher.Name}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"/>
+                                    <TextBlock Text="{Binding Teacher.Branch}" FontSize="11" Foreground="#64748B"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Haftalık Ders Yükü -->
+                    <DataGridTemplateColumn Header="Haftalık Yük" Width="100">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border Background="#EEF2FF" CornerRadius="12" Padding="8,4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding TotalHoursStr}" FontWeight="Bold" FontSize="12" Foreground="#4F46E5"/>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Pazartesi (0) -->
+                    <DataGridTemplateColumn Header="Pazartesi" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding MondayBtnText}" Background="{Binding MondayBtnBg}" Foreground="{Binding MondayBtnFg}"
+                                        FontWeight="{Binding MondayBtnWeight}" BorderThickness="0" Padding="6,4" Margin="4,3" Cursor="Hand"
+                                        Click="DayBtn_Click" Tag="0">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Salı (1) -->
+                    <DataGridTemplateColumn Header="Salı" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding TuesdayBtnText}" Background="{Binding TuesdayBtnBg}" Foreground="{Binding TuesdayBtnFg}"
+                                        FontWeight="{Binding TuesdayBtnWeight}" BorderThickness="0" Padding="6,4" Margin="4,3" Cursor="Hand"
+                                        Click="DayBtn_Click" Tag="1">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Çarşamba (2) -->
+                    <DataGridTemplateColumn Header="Çarşamba" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding WednesdayBtnText}" Background="{Binding WednesdayBtnBg}" Foreground="{Binding WednesdayBtnFg}"
+                                        FontWeight="{Binding WednesdayBtnWeight}" BorderThickness="0" Padding="6,4" Margin="4,3" Cursor="Hand"
+                                        Click="DayBtn_Click" Tag="2">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Perşembe (3) -->
+                    <DataGridTemplateColumn Header="Perşembe" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding ThursdayBtnText}" Background="{Binding ThursdayBtnBg}" Foreground="{Binding ThursdayBtnFg}"
+                                        FontWeight="{Binding ThursdayBtnWeight}" BorderThickness="0" Padding="6,4" Margin="4,3" Cursor="Hand"
+                                        Click="DayBtn_Click" Tag="3">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Cuma (4) -->
+                    <DataGridTemplateColumn Header="Cuma" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding FridayBtnText}" Background="{Binding FridayBtnBg}" Foreground="{Binding FridayBtnFg}"
+                                        FontWeight="{Binding FridayBtnWeight}" BorderThickness="0" Padding="6,4" Margin="4,3" Cursor="Hand"
+                                        Click="DayBtn_Click" Tag="4">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Esnek Boş Gün Tercihi -->
+                    <DataGridTemplateColumn Header="Esnek Boşluk" Width="140">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox SelectedItem="{Binding FlexibleChoice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          ItemsSource="{Binding DataContext.FlexibleOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          SelectionChanged="CmbFlexible_SelectionChanged"
+                                          Padding="4,2" FontSize="11" Margin="4" VerticalAlignment="Center"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- İlk-Son Saate Yay Checkbox -->
+                    <DataGridTemplateColumn Header="Tüm Gün Yay" Width="100">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding Teacher.KeepAtSchoolFullDay, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="Öğretmeni ilk ve son ders saatine yayarak okulda tutma"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Haftalık Max Gün -->
+                    <DataGridTemplateColumn Header="Max Gün" Width="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox SelectedItem="{Binding Teacher.MaxDaysPerWeek, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          ItemsSource="{Binding DataContext.MaxDaysOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          Padding="4,2" FontSize="11" Margin="4" VerticalAlignment="Center"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <!-- 3. ALT BİLGİ VE BUTONLAR -->
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="💡 İpucu: Gün butonlarına tıklayarak öğretmene tek tıkla boş gün atayabilir veya kaldırabilirsiniz." Foreground="#64748B" FontSize="12"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="Vazgeç" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" Click="BtnCancel_Click"/>
+                <Button Content="💾 Değişiklikleri Kaydet &amp; Kapat" Style="{StaticResource SuccessBtn}" Click="BtnSaveAndClose_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

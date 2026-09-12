@@ -1,0 +1,160 @@
+﻿<Window x:Class="AscTimetableCS.Wpf.Views.CopyCurriculumDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Şubelere Ders ve Müfredat Kopyala - DagitPro" 
+        Height="580" Width="640"
+        MinHeight="500" MinWidth="560"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI"
+        Background="#F1F5F9">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SuccessBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SecondaryBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Background" Value="#64748B"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+
+        <Style x:Key="SmallPillBtn" TargetType="Button">
+            <Setter Property="Background" Value="#E2E8F0"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Kaynak Sınıf Kartı -->
+            <RowDefinition Height="*"/>    <!-- Hedef Şubeler Seçimi -->
+            <RowDefinition Height="Auto"/> <!-- Seçenekler Kartı -->
+            <RowDefinition Height="Auto"/> <!-- Butonlar -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. KAYNAK SINIF BİLGİSİ -->
+        <Border Grid.Row="0" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="📋" FontSize="26" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtSourceHeader" Text="Kaynak Sınıf: 5-A" FontWeight="Bold" FontSize="14" Foreground="#1E3A8A"/>
+                    <TextBlock x:Name="TxtSourceDetails" Text="Toplam 12 ders, 35 haftalık ders saati ve blok yapıları hazır." FontSize="12" Foreground="#3B82F6" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 2. HEDEF ŞUBE SEÇİMİ -->
+        <Border Grid.Row="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="HEDEF ŞUBELERİ SEÇİN" FontWeight="Bold" FontSize="12" Foreground="#475569" Margin="0,0,0,8"/>
+
+                <!-- Hızlı Seçim Butonları -->
+                <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                    <Button Content="Tümünü Seç" Style="{StaticResource SmallPillBtn}" Click="BtnSelectAll_Click"/>
+                    <Button Content="Seçimi Kaldır" Style="{StaticResource SmallPillBtn}" Click="BtnDeselectAll_Click"/>
+                    <Button x:Name="BtnSelectSameGrade" Content="Sadece Aynı Kademedeki Şubeleri Seç" Style="{StaticResource SmallPillBtn}" Background="#DBEAFE" Foreground="#1E40AF" Click="BtnSelectSameGrade_Click"/>
+                </WrapPanel>
+
+                <!-- Şube Listesi -->
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="IcTargetClasses">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,4">
+                                    <CheckBox IsChecked="{Binding IsSelected}" VerticalContentAlignment="Center" Click="TargetCheckBox_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" MinWidth="65" Margin="0,0,8,0"/>
+                                            <Border Background="#E2E8F0" CornerRadius="3" Padding="6,2" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding GradeSummary}" FontSize="11" Foreground="#475569"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding CurrentStatusText}" FontSize="11" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- 3. KOPYALAMA SEÇENEKLERİ -->
+        <Border Grid.Row="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="KOPYALAMA AYARLARI" FontWeight="Bold" FontSize="12" Foreground="#475569" Margin="0,0,0,6"/>
+                <RadioButton x:Name="RbOverwrite" IsChecked="True" Margin="0,2,0,4">
+                    <TextBlock Text="Hedef şubelerdeki mevcut dersleri temizle ve kaynak sınıfın dersleriyle değiştir (Tavsiye Edilen)" FontSize="12" Foreground="#1E293B" TextWrapping="Wrap"/>
+                </RadioButton>
+                <RadioButton x:Name="RbAppend" Margin="0,2,0,2">
+                    <TextBlock Text="Mevcut derslerin üzerine ekle (Aynı ders varsa mükerrer oluşturulmaz)" FontSize="12" Foreground="#1E293B" TextWrapping="Wrap"/>
+                </RadioButton>
+            </StackPanel>
+        </Border>
+
+        <!-- 4. BUTONLAR -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="TxtSelectedCountInfo" Grid.Column="0" Text="0 şube seçildi" VerticalAlignment="Center" FontSize="12" Foreground="#64748B"/>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="İptal" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" Click="BtnCancel_Click"/>
+                <Button x:Name="BtnStartCopy" Content="🚀 Kopyalamayı Başlat" Style="{StaticResource SuccessBtn}" Click="BtnStartCopy_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

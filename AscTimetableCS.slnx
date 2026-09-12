@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="AscTimetableCS.Wpf/AscTimetableCS.Wpf.csproj" />
+  <Project Path="AscTimetableCS.Core/AscTimetableCS.Core.csproj" />
+  <Project Path="AscTimetableCS.Engine/AscTimetableCS.Engine.csproj" />
+  <Project Path="AscTimetableCS.AI/AscTimetableCS.AI.csproj" />
+  <Project Path="AscTimetableCS.Tests/AscTimetableCS.Tests.csproj" />
+</Solution>
