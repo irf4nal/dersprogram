@@ -652,7 +652,408 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- SEKME 2: ÖĞRETMEN KISITLAMALARI VE DERS SAATLERİ ŞABLONU -->
+            <!-- SEKME 2: ÖĞRETMEN BAZLI ÖZEL KISITLAMALAR -->
+            <TabItem Header="👤 Öğretmen Özel Kısıtları" FontSize="13" FontWeight="Bold" Padding="16,8">
+                <Grid Margin="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/> <!-- 0: Bilgi & Seçim Bandı -->
+                        <RowDefinition Height="*"/>    <!-- 1: Kısıt Ayarları & Canlı Form -->
+                        <RowDefinition Height="Auto"/> <!-- 2: Alt Özet / Bilgilendirme -->
+                    </Grid.RowDefinitions>
+
+                    <!-- 0: ÖĞRETMEN SEÇİM VE HIZLI YÖNETİM BANDI -->
+                    <Border Grid.Row="0" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="340"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="👨‍🏫" FontSize="16" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Öğretmen Seçiniz:" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <ComboBox x:Name="CmbCustomTeacherSelect" Grid.Column="1" Height="34" FontSize="12.5" Padding="8,4" 
+                                          DisplayMemberPath="DisplayNameWithBadge"
+                                          VerticalContentAlignment="Center" SelectionChanged="CmbCustomTeacherSelect_SelectionChanged"/>
+
+                                <!-- Özel Kısıt Aç/Kapat Toggle -->
+                                <CheckBox x:Name="ChkEnableCustomConstraints" Grid.Column="2" Content="⭐ Bu öğretmen için özel kısıtlamaları etkinleştir" 
+                                          FontWeight="Bold" FontSize="13" Foreground="#7C3AED" Margin="20,0,0,0" VerticalAlignment="Center" 
+                                          Click="ChkEnableCustomConstraints_Click" Cursor="Hand"/>
+
+                                <!-- Sıfırla Butonu -->
+                                <Button x:Name="BtnResetTeacherCustomConstraints" Grid.Column="3" Content="🔄 Genel Ayarlara Sıfırla" 
+                                        Style="{StaticResource SecondaryBtn}" Padding="12,7" FontSize="11.5" FontWeight="SemiBold" 
+                                        Click="BtnResetTeacherCustomConstraints_Click" ToolTip="Bu öğretmenin özel kurallarını silip okulun genel ayarlarına geri döndürür."/>
+                            </Grid>
+
+                            <!-- Canlı Durum Rozeti -->
+                            <Border Grid.Row="1" x:Name="PnlCustomTeacherBadge" Background="#F0FDF4" BorderBrush="#86EFAC" BorderThickness="1" 
+                                    CornerRadius="6" Padding="10,6" Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtCustomTeacherBadgeIcon" Text="🌐" FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtCustomTeacherBadgeText" Text="Bu öğretmen şu anda okulun GENEL KURALLARINI kullanıyor (Miras alındı)." 
+                                               FontSize="11.5" FontWeight="SemiBold" Foreground="#166534" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- 1: SEÇİLİ ÖĞRETMENİN ÖZEL KISITLAMA ALANLARI -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="PnlTeacherCustomControls" Margin="0,0,10,0">
+                            <!-- KART 1: ARDIŞIK BOŞLUK (PENCERE) KURALI -->
+                            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="280"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="🛡️ Peş Peşe Boşluk Sınırı (Ardışık Pencere Kuralı)" FontWeight="Bold" FontSize="13" Foreground="#1E40AF" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Bu öğretmenin gün içindeki dersleri arasında peş peşe en fazla kaç saat boşluk kalabilir?" FontSize="11" Foreground="#1E3A8A" Margin="0,0,0,6"/>
+                                        <ComboBox x:Name="CmbTeacherCustomConsecutiveGaps" Height="32" Padding="8,4" FontSize="12.5" SelectionChanged="TeacherCustomField_Changed">
+                                            <ComboBoxItem Content="En fazla 1 saat tek boşluk serbest (2 saat üst üste boşluk YASAK)" Tag="1"/>
+                                            <ComboBoxItem Content="Hiç boşluk olamaz (0 Saat: Tamamen kesintisiz blok dersler)" Tag="0"/>
+                                            <ComboBoxItem Content="En fazla 2 saat peş peşe boşluk serbest" Tag="2"/>
+                                            <ComboBoxItem Content="Boşluk sınırı yok (Sınırsız serbest)" Tag="99"/>
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <Border Grid.Row="0" Grid.Column="1" Background="White" CornerRadius="6" Padding="8,6" BorderBrush="#CBD5E1" BorderThickness="1" VerticalAlignment="Center">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="CmbTeacherCustomConsecutiveGapsWeight" Grid.Row="0" Grid.Column="0" FontSize="11" Padding="4,2" Margin="0,0,6,4" SelectionChanged="CmbWeight_SelectionChanged">
+                                                <ComboBoxItem Content="Zorunlu (%100)" Tag="100"/>
+                                                <ComboBoxItem Content="Yüksek / Tavsiye (%80)" Tag="80"/>
+                                                <ComboBoxItem Content="Orta (%50)" Tag="50"/>
+                                                <ComboBoxItem Content="Düşük (%25)" Tag="25"/>
+                                                <ComboBoxItem Content="Kapalı (%0)" Tag="0"/>
+                                                <ComboBoxItem Content="Özel Seviye" Tag="-1"/>
+                                            </ComboBox>
+                                            <Border Grid.Row="0" Grid.Column="1" Background="#2563EB" CornerRadius="4" Padding="6,2" MinWidth="44">
+                                                <TextBlock x:Name="TxtTeacherCustomConsecutiveGapsWeight" Text="%100" Foreground="White" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <Slider x:Name="SldTeacherCustomConsecutiveGapsWeight" Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="100" 
+                                                    TickFrequency="5" IsSnapToTickEnabled="False" VerticalAlignment="Center" ValueChanged="SldWeight_ValueChanged"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- KART 2: TÜM GÜN OKULDA TUTMA (İLK VE SON DERSE YAYMA - GENİŞ GÜN) -->
+                            <Border Background="#FDF4FF" BorderBrush="#F0ABFC" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="280"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="⏰ İlk ve Son Saate Yayarak Tüm Gün Okulda Tutma (Geniş Gün)" FontWeight="Bold" FontSize="13" Foreground="#86198F" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Öğretmenin o günkü dersleri ilk derse (1. saat) ve son derse yayılarak gün boyu okulda bulunması sağlanır." FontSize="11" Foreground="#701A75" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkTeacherCustomKeepFullDay" Content="Bu öğretmen için ilk ve son saate yaymayı zorunlu uygula" 
+                                                  FontWeight="SemiBold" FontSize="12" Foreground="#0F172A" Click="TeacherCustomField_Changed"/>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="1" Background="White" CornerRadius="6" Padding="8,6" BorderBrush="#CBD5E1" BorderThickness="1" VerticalAlignment="Center">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="CmbTeacherCustomSpreadFullDayWeight" Grid.Row="0" Grid.Column="0" FontSize="11" Padding="4,2" Margin="0,0,6,4" SelectionChanged="CmbWeight_SelectionChanged">
+                                                <ComboBoxItem Content="Zorunlu (%100)" Tag="100"/>
+                                                <ComboBoxItem Content="Yüksek / Tavsiye (%80)" Tag="80"/>
+                                                <ComboBoxItem Content="Orta (%50)" Tag="50"/>
+                                                <ComboBoxItem Content="Düşük (%25)" Tag="25"/>
+                                                <ComboBoxItem Content="Kapalı (%0)" Tag="0"/>
+                                                <ComboBoxItem Content="Özel Seviye" Tag="-1"/>
+                                            </ComboBox>
+                                            <Border Grid.Row="0" Grid.Column="1" Background="#2563EB" CornerRadius="4" Padding="6,2" MinWidth="44">
+                                                <TextBlock x:Name="TxtTeacherCustomSpreadFullDayWeight" Text="%80" Foreground="White" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <Slider x:Name="SldTeacherCustomSpreadFullDayWeight" Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="80" 
+                                                    TickFrequency="5" IsSnapToTickEnabled="False" VerticalAlignment="Center" ValueChanged="SldWeight_ValueChanged"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- KART 3: GÜNLÜK VE HAFTALIK BOŞLUK LİMİTLERİ -->
+                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="📊 Boşluk (Pencere) Saat Limitleri" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,8"/>
+
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,10,0">
+                                        <TextBlock Text="Günlük En Fazla Boşluk (Saat):" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,3"/>
+                                        <TextBox x:Name="TxtTeacherCustomMaxDailyGaps" Height="30" TextChanged="TeacherCustomField_Changed"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="10,0,0,0">
+                                        <TextBlock Text="Haftalık En Fazla Boşluk (Saat):" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,3"/>
+                                        <TextBox x:Name="TxtTeacherCustomMaxWeeklyGaps" Height="30" TextChanged="TeacherCustomField_Changed"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- KART 4: GÜN VE DERS SAAT LİMİTLERİ (MİN/MAX DERS, GÜN TOPLAMA) -->
+                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="📅 Günlük &amp; Haftalık Ders Sınırları ve Gün Toplama" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,10"/>
+
+                                    <!-- 1. Satır: Günlük Max Ders & Aralıksız Max Ders -->
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                            <TextBlock Text="Günlük Max Ders:" FontSize="11" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="TxtTeacherCustomMaxHoursPerDay" Height="30" TextChanged="TeacherCustomField_Changed"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                            <TextBlock Text="Aralıksız (Peş Peşe) Max Ders:" FontSize="11" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="TxtTeacherCustomMaxConsecutiveLessons" Height="30" TextChanged="TeacherCustomField_Changed"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- 2. Satır: Haftalık Max Gün (Dersleri belirli günlere toplama) -->
+                                    <Border Background="White" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1" Padding="10,8" Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="130"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <CheckBox x:Name="ChkTeacherCustomEnforceMaxDays" Content="Dersleri Belirli Günlere Topla (Haftalık Max Gün Sınırı)" FontWeight="SemiBold" FontSize="12" Foreground="#0F172A" Click="TeacherCustomField_Changed"/>
+                                                <TextBlock Text="Ders yükü azsa tüm haftaya yaymak yerine belirli günlere toplayarak tam boş gün kazandırır." FontSize="10.5" Foreground="#64748B" Margin="20,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                                <TextBlock Text="Haftalık Max Gün:" FontSize="10.5" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,2"/>
+                                                <TextBox x:Name="TxtTeacherCustomMaxDaysPerWeek" Height="28" TextChanged="TeacherCustomField_Changed"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 3. Satır: Günlük Min Ders Kuralı (1 saat için okula gelmeme) -->
+                                    <Border Background="White" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1" Padding="10,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="110"/>
+                                                <ColumnDefinition Width="230"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <CheckBox x:Name="ChkTeacherCustomEnforceMinDaily" Content="Günde En Az Ders Saati (1 Saat İçin Okula Gelmeme)" FontWeight="SemiBold" FontSize="12" Foreground="#0F172A" Click="TeacherCustomField_Changed"/>
+                                                <TextBlock Text="Öğretmen o gün okula geliyorsa en az belirlenen saat kadar ders alır." FontSize="10.5" Foreground="#64748B" Margin="20,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="8,0,8,0">
+                                                <TextBlock Text="Günde Min Ders:" FontSize="10.5" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,2"/>
+                                                <TextBox x:Name="TxtTeacherCustomMinHoursPerDay" Height="28" TextChanged="TeacherCustomField_Changed"/>
+                                            </StackPanel>
+                                            <Grid Grid.Column="2" VerticalAlignment="Center">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <ComboBox x:Name="CmbTeacherCustomMinDailyWeight" Grid.Row="0" Grid.Column="0" FontSize="11" Padding="4,2" Margin="0,0,4,2" SelectionChanged="CmbWeight_SelectionChanged">
+                                                    <ComboBoxItem Content="Zorunlu (%100)" Tag="100"/>
+                                                    <ComboBoxItem Content="Yüksek (%80)" Tag="80"/>
+                                                    <ComboBoxItem Content="Orta (%50)" Tag="50"/>
+                                                    <ComboBoxItem Content="Düşük (%25)" Tag="25"/>
+                                                    <ComboBoxItem Content="Kapalı (%0)" Tag="0"/>
+                                                </ComboBox>
+                                                <Border Grid.Row="0" Grid.Column="1" Background="#2563EB" CornerRadius="4" Padding="4,1" MinWidth="38">
+                                                    <TextBlock x:Name="TxtTeacherCustomMinDailyWeight" Text="%80" Foreground="White" FontWeight="Bold" FontSize="10.5" HorizontalAlignment="Center"/>
+                                                </Border>
+                                                <Slider x:Name="SldTeacherCustomMinDailyWeight" Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="80" 
+                                                        TickFrequency="5" IsSnapToTickEnabled="False" VerticalAlignment="Center" ValueChanged="SldWeight_ValueChanged"/>
+                                            </Grid>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- KART 5: DENGELİ GÜN KURALI (GÜNLÜK DERS YÜKÜ DENGESİ) -->
+                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="280"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="⚖️ Günlük Ders Yükü Dengesi" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Öğretmenin ders yükünü günlere olabildiğince homojen ve dengeli dağıtır (Örn: 20 saati 4-4-4-4-4 şeklinde yayar)." FontSize="11" Foreground="#64748B" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkTeacherCustomDailyBalance" Content="Bu öğretmenin derslerini günlere dengeli dağıtmayı uygula" 
+                                                  FontWeight="SemiBold" FontSize="12" Foreground="#0F172A" Click="TeacherCustomField_Changed"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Margin="4,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Max Fark (Saat):" FontSize="10.5" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,2"/>
+                                        <TextBox x:Name="TxtTeacherCustomDailyVariance" Height="28" Text="2" TextChanged="TeacherCustomField_Changed" ToolTip="Günler arası izin verilen maksimum ders saati farkı (1 veya 2)"/>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="2" Background="White" CornerRadius="6" Padding="8,6" BorderBrush="#CBD5E1" BorderThickness="1" VerticalAlignment="Center">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="CmbTeacherCustomDailyBalanceWeight" Grid.Row="0" Grid.Column="0" FontSize="11" Padding="4,2" Margin="0,0,6,4" SelectionChanged="CmbWeight_SelectionChanged">
+                                                <ComboBoxItem Content="Zorunlu (%100)" Tag="100"/>
+                                                <ComboBoxItem Content="Yüksek / Tavsiye (%80)" Tag="80"/>
+                                                <ComboBoxItem Content="Orta (%50)" Tag="50"/>
+                                                <ComboBoxItem Content="Düşük (%25)" Tag="25"/>
+                                                <ComboBoxItem Content="Kapalı (%0)" Tag="0"/>
+                                                <ComboBoxItem Content="Özel Seviye" Tag="-1"/>
+                                            </ComboBox>
+                                            <Border Grid.Row="0" Grid.Column="1" Background="#2563EB" CornerRadius="4" Padding="6,2" MinWidth="44">
+                                                <TextBlock x:Name="TxtTeacherCustomDailyBalanceWeight" Text="%80" Foreground="White" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <Slider x:Name="SldTeacherCustomDailyBalanceWeight" Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="80" 
+                                                    TickFrequency="5" IsSnapToTickEnabled="False" VerticalAlignment="Center" ValueChanged="SldWeight_ValueChanged"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- KART 6: AYNI SINIFA ÜST ÜSTE FARKLI DERS VERME ENGELİ -->
+                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="280"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="🚫 Aynı Sınıfa Üst Üste Farklı Ders Verme Engeli" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Bu öğretmenin aynı sınıfa art arda farklı dersler vermesini engeller (Örn: 2 saat Matematik hemen ardından 2 saat Matematik Uygulamaları olmasını önler)." 
+                                                   FontSize="11" Foreground="#64748B" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                        <CheckBox x:Name="ChkTeacherCustomPreventConsecutiveSameClass" Content="Bu öğretmen için aynı sınıfla üst üste farklı dersleri engelle" 
+                                                  FontWeight="SemiBold" FontSize="12" Foreground="#0F172A" Click="TeacherCustomField_Changed"/>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="1" Background="White" CornerRadius="6" Padding="8,6" BorderBrush="#CBD5E1" BorderThickness="1" VerticalAlignment="Center">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="CmbTeacherCustomPreventConsecutiveSameClassWeight" Grid.Row="0" Grid.Column="0" FontSize="11" Padding="4,2" Margin="0,0,6,4" SelectionChanged="CmbWeight_SelectionChanged">
+                                                <ComboBoxItem Content="Zorunlu (%100)" Tag="100"/>
+                                                <ComboBoxItem Content="Yüksek / Tavsiye (%80)" Tag="80"/>
+                                                <ComboBoxItem Content="Orta (%50)" Tag="50"/>
+                                                <ComboBoxItem Content="Düşük (%25)" Tag="25"/>
+                                                <ComboBoxItem Content="Kapalı (%0)" Tag="0"/>
+                                                <ComboBoxItem Content="Özel Seviye" Tag="-1"/>
+                                            </ComboBox>
+                                            <Border Grid.Row="0" Grid.Column="1" Background="#2563EB" CornerRadius="4" Padding="6,2" MinWidth="44">
+                                                <TextBlock x:Name="TxtTeacherCustomPreventConsecutiveSameClassWeight" Text="%80" Foreground="White" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <Slider x:Name="SldTeacherCustomPreventConsecutiveSameClassWeight" Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="80" 
+                                                    TickFrequency="5" IsSnapToTickEnabled="False" VerticalAlignment="Center" ValueChanged="SldWeight_ValueChanged"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- KART 7: HAFTALIK TERCİH EDİLEN BOŞ GÜN (İZİN GÜNÜ) -->
+                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="260"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <TextBlock Text="🏖️ Haftalık Tercih Edilen Boş Gün (İzin Günü)" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Öğretmenin haftalık ders programında tamamen boş bırakılmasını istediği günü (veya esnek 1-2 gün) belirler." FontSize="11" Foreground="#64748B"/>
+                                    </StackPanel>
+
+                                    <ComboBox x:Name="CmbTeacherCustomFreeDay" Grid.Column="1" Height="32" Padding="8,4" FontSize="12.5" 
+                                              VerticalContentAlignment="Center" SelectionChanged="CmbTeacherCustomFreeDay_SelectionChanged"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- KART 8: DERS BLOKLARINI YAYMA VE PEDAGOJİK DAĞITIM STANDARTLARI -->
+                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="🧩 Ders Bloklarını Yayma ve Pedagojik Dağıtım Standartları" FontWeight="Bold" FontSize="13" Foreground="#334155" Margin="0,0,0,8"/>
+
+                                    <StackPanel Margin="0,0,0,8">
+                                        <CheckBox x:Name="ChkTeacherCustomSpreadLessons" Content="Ders Bloklarını Farklı Günlere Yay" FontWeight="SemiBold" FontSize="12.5" Foreground="#0F172A" Click="TeacherCustomField_Changed"/>
+                                        <TextBlock Text="Bu öğretmenin aynı sınıfa verdiği ders parçalarını (örn: 2+2) farklı günlere dağıtır, aynı günde peş peşe tekrarlanmasını engeller." FontSize="11" Foreground="#64748B" Margin="22,2,0,0"/>
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <CheckBox x:Name="ChkTeacherCustomMinDaySpan" Content="Ders Blokları Arasına Gün Boşluğu Bırak" FontWeight="SemiBold" FontSize="12.5" Foreground="#0F172A" Click="TeacherCustomField_Changed"/>
+                                        <TextBlock Text="Bu öğretmenin ders bloklarının ardışık günlerde yığılmasını önler (Örn: Pazartesi-Salı yerine Pazartesi-Perşembe olmasını sağlar)." FontSize="11" Foreground="#64748B" Margin="22,2,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 2: ALT ÖZEL KISITLI ÖĞRETMENLER BİLGİ BANDI -->
+                    <Border Grid.Row="2" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="10,8" Margin="0,10,0,0">
+                        <TextBlock x:Name="TxtCustomTeachersSummary" Text="💡 Şu anda 0 öğretmene özel kısıtlama tanımlı." FontSize="11.5" FontWeight="SemiBold" Foreground="#64748B" VerticalAlignment="Center"/>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- SEKME 3: ÖĞRETMEN KISITLAMALARI VE DERS SAATLERİ ŞABLONU -->
             <TabItem Header="👨‍🏫 Öğretmen Kısıtlamaları &amp; Saat Şablonu" FontSize="13" FontWeight="Bold" Padding="16,8">
                 <Grid Margin="12">
                     <Grid.RowDefinitions>

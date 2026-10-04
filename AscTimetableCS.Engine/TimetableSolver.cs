@@ -423,29 +423,33 @@ public class TimetableSolver
 
         // KURAL 5: Aynı dersin bloklarını farklı günlere yayma
         // (Örn: Matematik 2+2 ise iki blok farklı günlerde olsun)
-        if (data.Constraints.SpreadLessonsOverDays)
+        var assignmentPieces = pieces.GroupBy(p => p.Assignment.Id);
+        foreach (var group in assignmentPieces)
         {
-            var assignmentPieces = pieces.GroupBy(p => p.Assignment.Id);
-            foreach (var group in assignmentPieces)
+            var groupList = group.ToList();
+            if (groupList.Count > 1)
             {
-                var groupList = group.ToList();
-                if (groupList.Count > 1)
+                var teacher = data.Teachers.FirstOrDefault(t => t.Id == groupList[0].Assignment.TeacherId);
+                bool enforceSpread = teacher != null && teacher.HasCustomConstraints 
+                    ? teacher.CustomSpreadLessonsOverDays 
+                    : data.Constraints.SpreadLessonsOverDays;
+
+                if (!enforceSpread) continue;
+
+                int maxPiecesPerDay = Math.Max(1, (int)Math.Ceiling((double)groupList.Count / nDays));
+                for (int d = 0; d < nDays; d++)
                 {
-                    int maxPiecesPerDay = Math.Max(1, (int)Math.Ceiling((double)groupList.Count / nDays));
-                    for (int d = 0; d < nDays; d++)
+                    var dayVars = new List<BoolVar>();
+                    foreach (var piece in groupList)
                     {
-                        var dayVars = new List<BoolVar>();
-                        foreach (var piece in groupList)
+                        int pIdx = pieces.IndexOf(piece);
+                        for (int h = 0; h <= nHours - piece.Duration; h++)
                         {
-                            int pIdx = pieces.IndexOf(piece);
-                            for (int h = 0; h <= nHours - piece.Duration; h++)
-                            {
-                                dayVars.Add(xVars[(pIdx, d, h)]);
-                            }
+                            dayVars.Add(xVars[(pIdx, d, h)]);
                         }
-                        // Aynı dersin blokları günlere dengeli yayılsın (varsayılan 1, parça sayısı gün sayısını aşıyorsa eşit tavan)
-                        model.Add(LinearExpr.Sum(dayVars) <= maxPiecesPerDay);
                     }
+                    // Aynı dersin blokları günlere dengeli yayılsın (varsayılan 1, parça sayısı gün sayısını aşıyorsa eşit tavan)
+                    model.Add(LinearExpr.Sum(dayVars) <= maxPiecesPerDay);
                 }
             }
         }
@@ -461,8 +465,26 @@ public class TimetableSolver
         // >= 3: Boşluk sınırı yok (Sınırsız serbest)
         foreach (var t in data.Teachers)
         {
-            bool keepFullDay = t.KeepAtSchoolFullDay || (data.Constraints.KeepTeachersAtSchoolFullDay && data.Constraints.SpreadFullDayWeight > 0);
-            int gapWeight = data.Constraints.MaxConsecutiveGapsWeight;
+            // Öğretmen için özel kısıtlama açık mı, yoksa genel kuralları mı miras alıyor?
+            bool keepFullDay = t.HasCustomConstraints
+                ? t.KeepAtSchoolFullDay
+                : (t.KeepAtSchoolFullDay || (data.Constraints.KeepTeachersAtSchoolFullDay && data.Constraints.SpreadFullDayWeight > 0));
+
+            int gapWeight = t.HasCustomConstraints
+                ? t.CustomMaxConsecutiveGapsWeight
+                : data.Constraints.MaxConsecutiveGapsWeight;
+            int effectiveConsecutiveGaps = t.HasCustomConstraints
+                ? t.CustomMaxConsecutiveGaps
+                : data.Constraints.MaxConsecutiveGaps;
+
+            int effectiveDailyGapsLimit = t.HasCustomConstraints
+                ? t.MaxGapsPerDay
+                : data.Constraints.MaxTotalGapsPerDay;
+
+            int effectiveWeeklyGapsLimit = t.HasCustomConstraints
+                ? t.CustomMaxGapsPerWeek
+                : data.Constraints.MaxGapsPerWeek;
+
             var weeklyGaps = new List<BoolVar>();
 
             for (int d = 0; d < nDays; d++)
@@ -531,7 +553,7 @@ public class TimetableSolver
                     weeklyGaps.AddRange(dailyGaps);
 
                     // 1. Ardışık Boşluk Sınırı (0, 1, 2 Saat)
-                    if (data.Constraints.MaxConsecutiveGaps == 0)
+                    if (effectiveConsecutiveGaps == 0)
                     {
                         for (int h = 0; h < nHours; h++)
                         {
@@ -547,7 +569,7 @@ public class TimetableSolver
                             }
                         }
                     }
-                    else if (data.Constraints.MaxConsecutiveGaps == 1)
+                    else if (effectiveConsecutiveGaps == 1)
                     {
                         for (int h = 0; h < nHours - 1; h++)
                         {
@@ -563,7 +585,7 @@ public class TimetableSolver
                             }
                         }
                     }
-                    else if (data.Constraints.MaxConsecutiveGaps == 2)
+                    else if (effectiveConsecutiveGaps == 2)
                     {
                         for (int h = 0; h < nHours - 2; h++)
                         {
@@ -581,10 +603,10 @@ public class TimetableSolver
                     }
 
                     // 2. Günlük Toplam Boşluk Sınırı (MaxTotalGapsPerDay)
-                    int allowedDailyGaps = data.Constraints.MaxTotalGapsPerDay;
-                    if (t.MaxGapsPerDay > 0) allowedDailyGaps = Math.Min(allowedDailyGaps, t.MaxGapsPerDay);
-                    if (data.Constraints.MaxConsecutiveGaps == 0) allowedDailyGaps = 0;
-                    else if (data.Constraints.MaxConsecutiveGaps == 1 && allowedDailyGaps < 1) allowedDailyGaps = 1;
+                    int allowedDailyGaps = effectiveDailyGapsLimit;
+                    if (t.MaxGapsPerDay > 0 && !t.HasCustomConstraints) allowedDailyGaps = Math.Min(allowedDailyGaps, t.MaxGapsPerDay);
+                    if (effectiveConsecutiveGaps == 0) allowedDailyGaps = 0;
+                    else if (effectiveConsecutiveGaps == 1 && allowedDailyGaps < 1) allowedDailyGaps = 1;
 
                     if (allowedDailyGaps >= 0)
                     {
@@ -605,7 +627,7 @@ public class TimetableSolver
                 // ÖZEL TALEP KURALI: İLK VE SON DERS SAATİNE YAYMA (TÜM GÜN OKULDA TUTMA)
                 if (keepFullDay && t.PreferredFreeDay != d)
                 {
-                    int spreadWeight = data.Constraints.SpreadFullDayWeight;
+                    int spreadWeight = t.HasCustomConstraints ? t.CustomSpreadFullDayWeight : data.Constraints.SpreadFullDayWeight;
                     if (spreadWeight > 0)
                     {
                         var dayLessonsList = new List<BoolVar>();
@@ -638,16 +660,16 @@ public class TimetableSolver
             }
 
             // 3. Haftalık Toplam Boşluk Sınırı (MaxGapsPerWeek)
-            if (data.Constraints.MaxGapsPerWeek > 0 && gapWeight > 0 && !keepFullDay && weeklyGaps.Count > 0)
+            if (effectiveWeeklyGapsLimit > 0 && gapWeight > 0 && !keepFullDay && weeklyGaps.Count > 0)
             {
                 if (gapWeight >= 100)
                 {
-                    model.Add(LinearExpr.Sum(weeklyGaps) <= data.Constraints.MaxGapsPerWeek);
+                    model.Add(LinearExpr.Sum(weeklyGaps) <= effectiveWeeklyGapsLimit);
                 }
                 else
                 {
                     var excessWeek = model.NewIntVar(0, nDays * nHours, $"excess_wgap_{t.Id}");
-                    model.Add(LinearExpr.Sum(weeklyGaps) - data.Constraints.MaxGapsPerWeek <= excessWeek);
+                    model.Add(LinearExpr.Sum(weeklyGaps) - effectiveWeeklyGapsLimit <= excessWeek);
                     penalties.Add(excessWeek * (gapWeight * 12));
                 }
             }
@@ -841,11 +863,20 @@ public class TimetableSolver
                     model.Add(sumDay >= dayTaughtVar);
 
                     // Eğer öğretmen o gün derse giriyorsa en az MinHoursPerDay ders alsın (1 saat için okula gelmeme tercihi)
-                    if (data.Constraints.EnforceTeacherMinDailyLessons && data.Constraints.TeacherMinDailyLessonsWeight > 0 && totalTeacherHours >= data.Constraints.TeacherMinDailyLessons)
+                    bool enforceMinDaily = t.HasCustomConstraints 
+                        ? t.CustomEnforceMinDailyLessons 
+                        : data.Constraints.EnforceTeacherMinDailyLessons;
+                    int minDailyWeight = t.HasCustomConstraints 
+                        ? t.CustomMinDailyLessonsWeight 
+                        : data.Constraints.TeacherMinDailyLessonsWeight;
+                    int minSetting = t.HasCustomConstraints 
+                        ? t.MinHoursPerDay 
+                        : (t.MinHoursPerDay > 0 ? t.MinHoursPerDay : data.Constraints.TeacherMinDailyLessons);
+
+                    if (enforceMinDaily && minDailyWeight > 0 && totalTeacherHours >= minSetting)
                     {
-                        int minH = Math.Min(t.MinHoursPerDay > 0 ? t.MinHoursPerDay : data.Constraints.TeacherMinDailyLessons, totalTeacherHours);
-                        int weight = data.Constraints.TeacherMinDailyLessonsWeight;
-                        if (weight >= 100)
+                        int minH = Math.Min(minSetting > 0 ? minSetting : 2, totalTeacherHours);
+                        if (minDailyWeight >= 100)
                         {
                             model.Add(sumDay >= minH * dayTaughtVar);
                         }
@@ -853,7 +884,7 @@ public class TimetableSolver
                         {
                             var deficit = model.NewIntVar(0, minH, $"min_h_deficit_{t.Id}_d{d}");
                             model.Add(minH * dayTaughtVar - sumDay <= deficit);
-                            penalties.Add(deficit * (weight * 6));
+                            penalties.Add(deficit * (minDailyWeight * 6));
                         }
                     }
                 }
@@ -869,7 +900,10 @@ public class TimetableSolver
             {
                 targetMaxDays = Math.Min(targetMaxDays, nDays - t.FlexibleFreeDaysCount);
             }
-            if (data.Constraints.EnforceTeacherMaxDaysPerWeek && t.MaxDaysPerWeek > 0 && t.MaxDaysPerWeek < nDays)
+            bool enforceMaxDays = t.HasCustomConstraints 
+                ? t.CustomEnforceMaxDaysPerWeek 
+                : data.Constraints.EnforceTeacherMaxDaysPerWeek;
+            if (enforceMaxDays && t.MaxDaysPerWeek > 0 && t.MaxDaysPerWeek < nDays)
             {
                 targetMaxDays = Math.Min(targetMaxDays, t.MaxDaysPerWeek);
             }
@@ -1008,14 +1042,18 @@ public class TimetableSolver
         }
 
         // KURAL 15: Ders Blokları Arasında Gün Aralığı (aSc 2+2 Bloklarını Farklı Günlere Yayma)
-        if (data.Constraints.EnforceMinDaySpanBetweenBlocks)
+        var spanAssignmentPieces = pieces.GroupBy(p => p.Assignment.Id);
+        foreach (var group in spanAssignmentPieces)
         {
-            var assignmentPieces = pieces.GroupBy(p => p.Assignment.Id);
-            foreach (var group in assignmentPieces)
+            var groupList = group.ToList();
+            if (groupList.Count >= 2)
             {
-                var groupList = group.ToList();
-                if (groupList.Count >= 2)
-                {
+                var teacher = data.Teachers.FirstOrDefault(t => t.Id == groupList[0].Assignment.TeacherId);
+                bool enforceMinSpan = teacher != null && teacher.HasCustomConstraints 
+                    ? teacher.CustomMinDaySpanBetweenBlocks 
+                    : data.Constraints.EnforceMinDaySpanBetweenBlocks;
+
+                if (!enforceMinSpan) continue;
                     for (int i = 0; i < groupList.Count - 1; i++)
                     {
                         var p1 = groupList[i];
@@ -1041,7 +1079,6 @@ public class TimetableSolver
                     }
                 }
             }
-        }
 
         // KURAL 16: Beden Eğitimi Sonrası Pedagojik Koruma (Ağır Ders Gelmesin)
         if (data.Constraints.ProtectPostPhysicalEducation && data.Constraints.ProtectPostPEWeight > 0)
@@ -1180,13 +1217,22 @@ public class TimetableSolver
         }
 
         // KURAL 18: Öğretmen Günlük Ders Yükü Adaleti (Dengeli Gün Kuralı)
-        if (data.Constraints.EnforceTeacherDailyBalance && data.Constraints.TeacherDailyBalanceWeight > 0)
+        bool anyTeacherBalance = data.Constraints.EnforceTeacherDailyBalance || data.Teachers.Any(t => t.HasCustomConstraints && t.CustomDailyBalance);
+        if (anyTeacherBalance)
         {
-            int weight = data.Constraints.TeacherDailyBalanceWeight;
-            int maxVariance = data.Constraints.MaxTeacherDailyVariance > 0 ? data.Constraints.MaxTeacherDailyVariance : 2;
-
             foreach (var t in data.Teachers)
             {
+                bool teacherBalanceEnabled = t.HasCustomConstraints ? t.CustomDailyBalance : data.Constraints.EnforceTeacherDailyBalance;
+                if (!teacherBalanceEnabled) continue;
+
+                int weight = t.HasCustomConstraints 
+                    ? (t.CustomDailyBalanceWeight > 0 ? t.CustomDailyBalanceWeight : 80)
+                    : (data.Constraints.TeacherDailyBalanceWeight > 0 ? data.Constraints.TeacherDailyBalanceWeight : 80);
+
+                int maxVariance = t.HasCustomConstraints 
+                    ? (t.CustomDailyVariance > 0 ? t.CustomDailyVariance : 2)
+                    : (data.Constraints.MaxTeacherDailyVariance > 0 ? data.Constraints.MaxTeacherDailyVariance : 2);
+
                 var tPieces = pieces.Where(p => p.Assignment.TeacherId == t.Id).ToList();
                 int totalHours = tPieces.Sum(p => p.Duration);
                 if (totalHours <= 4) continue;
@@ -1294,12 +1340,15 @@ public class TimetableSolver
         }
 
         // KURAL 20: Aynı Öğretmenin Aynı Sınıfa Üst Üste Farklı Ders/Blok Vermesini Engelleme
-        if (data.Constraints.PreventConsecutiveSameClassLessons && data.Constraints.ConsecutiveSameClassLessonsWeight > 0)
+        bool anyPreventConsecSameClass = data.Constraints.PreventConsecutiveSameClassLessons || 
+                                         data.Teachers.Any(t => t.HasCustomConstraints && t.CustomPreventConsecutiveSameClass);
+        if (anyPreventConsecSameClass)
         {
-            int weight = data.Constraints.ConsecutiveSameClassLessonsWeight;
-
             foreach (var t in data.Teachers)
             {
+                bool isEnabled = t.HasCustomConstraints ? t.CustomPreventConsecutiveSameClass : data.Constraints.PreventConsecutiveSameClassLessons;
+                int weight = t.HasCustomConstraints ? t.CustomConsecutiveSameClassWeight : data.Constraints.ConsecutiveSameClassLessonsWeight;
+                if (!isEnabled || weight <= 0) continue;
                 foreach (var c in data.Classes)
                 {
                     // Bu öğretmenin bu sınıfa verdiği TÜM parçaları (pieces) topla

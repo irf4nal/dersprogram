@@ -19,6 +19,8 @@ public partial class ConstraintsDialog : Window
     }
 
     private Teacher? _selectedTeacherForAvailability;
+    private Teacher? _selectedCustomTeacher;
+    private bool _isUpdatingCustomTeacherUI = false;
 
     public IReadOnlyList<string> FreeDayList { get; } = new List<string> 
     { 
@@ -122,6 +124,8 @@ public partial class ConstraintsDialog : Window
             _selectedTeacherForAvailability = _data.Teachers[0];
             BuildTeacherAvailabilityGrid();
         }
+
+        InitCustomTeachersTab();
     }
 
     private void DgTeacherConstraints_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -667,6 +671,9 @@ public partial class ConstraintsDialog : Window
             c.SynchronizedHour = sHour;
         c.SynchronizeSubjectWeight = (int)Math.Round(SldSynchronizeSubjectWeight.Value);
 
+        // Seçili öğretmenin özel kısıtlamalarını kaydet
+        SaveCurrentTeacherCustomSettings();
+
         // Commit DataGrid edits
         DgTeacherConstraints.CommitEdit(DataGridEditingUnit.Row, true);
         DgClassConstraints.CommitEdit(DataGridEditingUnit.Row, true);
@@ -771,6 +778,36 @@ public partial class ConstraintsDialog : Window
             TxtPreventConsecutiveSameClassWeight.Text = $"%{intVal}";
             UpdateComboFromValue(CmbPreventConsecutiveSameClassWeight, intVal);
         }
+        else if (slider == SldTeacherCustomConsecutiveGapsWeight && TxtTeacherCustomConsecutiveGapsWeight != null && CmbTeacherCustomConsecutiveGapsWeight != null)
+        {
+            TxtTeacherCustomConsecutiveGapsWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbTeacherCustomConsecutiveGapsWeight, intVal);
+            SaveCurrentTeacherCustomSettings();
+        }
+        else if (slider == SldTeacherCustomSpreadFullDayWeight && TxtTeacherCustomSpreadFullDayWeight != null && CmbTeacherCustomSpreadFullDayWeight != null)
+        {
+            TxtTeacherCustomSpreadFullDayWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbTeacherCustomSpreadFullDayWeight, intVal);
+            SaveCurrentTeacherCustomSettings();
+        }
+        else if (slider == SldTeacherCustomMinDailyWeight && TxtTeacherCustomMinDailyWeight != null && CmbTeacherCustomMinDailyWeight != null)
+        {
+            TxtTeacherCustomMinDailyWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbTeacherCustomMinDailyWeight, intVal);
+            SaveCurrentTeacherCustomSettings();
+        }
+        else if (slider == SldTeacherCustomDailyBalanceWeight && TxtTeacherCustomDailyBalanceWeight != null && CmbTeacherCustomDailyBalanceWeight != null)
+        {
+            TxtTeacherCustomDailyBalanceWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbTeacherCustomDailyBalanceWeight, intVal);
+            SaveCurrentTeacherCustomSettings();
+        }
+        else if (slider == SldTeacherCustomPreventConsecutiveSameClassWeight && TxtTeacherCustomPreventConsecutiveSameClassWeight != null && CmbTeacherCustomPreventConsecutiveSameClassWeight != null)
+        {
+            TxtTeacherCustomPreventConsecutiveSameClassWeight.Text = $"%{intVal}";
+            UpdateComboFromValue(CmbTeacherCustomPreventConsecutiveSameClassWeight, intVal);
+            SaveCurrentTeacherCustomSettings();
+        }
         _isUpdatingWeights = false;
     }
 
@@ -832,7 +869,447 @@ public partial class ConstraintsDialog : Window
                 SldPreventConsecutiveSameClassWeight.Value = targetVal;
                 TxtPreventConsecutiveSameClassWeight.Text = $"%{targetVal}";
             }
+            else if (combo == CmbTeacherCustomConsecutiveGapsWeight && SldTeacherCustomConsecutiveGapsWeight != null && TxtTeacherCustomConsecutiveGapsWeight != null)
+            {
+                SldTeacherCustomConsecutiveGapsWeight.Value = targetVal;
+                TxtTeacherCustomConsecutiveGapsWeight.Text = $"%{targetVal}";
+                SaveCurrentTeacherCustomSettings();
+            }
+            else if (combo == CmbTeacherCustomSpreadFullDayWeight && SldTeacherCustomSpreadFullDayWeight != null && TxtTeacherCustomSpreadFullDayWeight != null)
+            {
+                SldTeacherCustomSpreadFullDayWeight.Value = targetVal;
+                TxtTeacherCustomSpreadFullDayWeight.Text = $"%{targetVal}";
+                SaveCurrentTeacherCustomSettings();
+            }
+            else if (combo == CmbTeacherCustomMinDailyWeight && SldTeacherCustomMinDailyWeight != null && TxtTeacherCustomMinDailyWeight != null)
+            {
+                SldTeacherCustomMinDailyWeight.Value = targetVal;
+                TxtTeacherCustomMinDailyWeight.Text = $"%{targetVal}";
+                SaveCurrentTeacherCustomSettings();
+            }
+            else if (combo == CmbTeacherCustomDailyBalanceWeight && SldTeacherCustomDailyBalanceWeight != null && TxtTeacherCustomDailyBalanceWeight != null)
+            {
+                SldTeacherCustomDailyBalanceWeight.Value = targetVal;
+                TxtTeacherDailyBalanceWeight.Text = $"%{targetVal}";
+                SaveCurrentTeacherCustomSettings();
+            }
+            else if (combo == CmbTeacherCustomPreventConsecutiveSameClassWeight && SldTeacherCustomPreventConsecutiveSameClassWeight != null && TxtTeacherCustomPreventConsecutiveSameClassWeight != null)
+            {
+                SldTeacherCustomPreventConsecutiveSameClassWeight.Value = targetVal;
+                TxtTeacherCustomPreventConsecutiveSameClassWeight.Text = $"%{targetVal}";
+                SaveCurrentTeacherCustomSettings();
+            }
             _isUpdatingWeights = false;
+        }
+    }
+
+    // ==========================================================
+    // ÖĞRETMEN BAZLI ÖZEL KISITLAMALAR SEKMESİ MANTIĞI
+    // ==========================================================
+    private void InitCustomTeachersTab()
+    {
+        if (CmbCustomTeacherSelect == null) return;
+
+        CmbCustomTeacherSelect.ItemsSource = null;
+        CmbCustomTeacherSelect.ItemsSource = _data.Teachers;
+
+        if (CmbTeacherCustomFreeDay != null)
+            CmbTeacherCustomFreeDay.ItemsSource = FreeDayList;
+
+        if (_data.Teachers.Count > 0)
+        {
+            CmbCustomTeacherSelect.SelectedIndex = 0;
+            _selectedCustomTeacher = _data.Teachers[0];
+            LoadTeacherCustomSettingsIntoForm(_selectedCustomTeacher);
+        }
+        else
+        {
+            _selectedCustomTeacher = null;
+            LoadTeacherCustomSettingsIntoForm(null);
+        }
+
+        UpdateCustomTeachersSummary();
+    }
+
+    private void CmbCustomTeacherSelect_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isUpdatingCustomTeacherUI) return;
+
+        // Önce önceki öğretmenin formdaki son değişikliklerini kaydet
+        SaveCurrentTeacherCustomSettings();
+
+        _selectedCustomTeacher = CmbCustomTeacherSelect.SelectedItem as Teacher;
+        LoadTeacherCustomSettingsIntoForm(_selectedCustomTeacher);
+    }
+
+    private void LoadTeacherCustomSettingsIntoForm(Teacher? t)
+    {
+        if (PnlTeacherCustomControls == null || ChkEnableCustomConstraints == null) return;
+
+        _isUpdatingCustomTeacherUI = true;
+
+        if (CmbTeacherCustomFreeDay != null && CmbTeacherCustomFreeDay.ItemsSource == null)
+        {
+            CmbTeacherCustomFreeDay.ItemsSource = FreeDayList;
+        }
+
+        if (t == null)
+        {
+            PnlTeacherCustomControls.IsEnabled = false;
+            ChkEnableCustomConstraints.IsEnabled = false;
+            ChkEnableCustomConstraints.IsChecked = false;
+            BtnResetTeacherCustomConstraints.IsEnabled = false;
+            if (TxtCustomTeacherBadgeText != null)
+                TxtCustomTeacherBadgeText.Text = "Lütfen listeden bir öğretmen seçiniz.";
+            _isUpdatingCustomTeacherUI = false;
+            return;
+        }
+
+        ChkEnableCustomConstraints.IsEnabled = true;
+        BtnResetTeacherCustomConstraints.IsEnabled = true;
+        ChkEnableCustomConstraints.IsChecked = t.HasCustomConstraints;
+
+        if (t.HasCustomConstraints)
+        {
+            // Özel Kısıt Aktif Rozeti
+            PnlTeacherCustomControls.IsEnabled = true;
+            PnlTeacherCustomControls.Opacity = 1.0;
+            if (PnlCustomTeacherBadge != null)
+            {
+                PnlCustomTeacherBadge.Background = new SolidColorBrush(Color.FromRgb(250, 245, 255)); // Açık Mor
+                PnlCustomTeacherBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(216, 180, 254)); // Mor Kenarlık
+            }
+            if (TxtCustomTeacherBadgeIcon != null)
+                TxtCustomTeacherBadgeIcon.Text = "⭐";
+            if (TxtCustomTeacherBadgeText != null)
+            {
+                TxtCustomTeacherBadgeText.Text = $"Bu öğretmen için ÖZEL KISITLAMALAR devrededir. Okulun genel kuralları bu öğretmen için geçersiz kılınmıştır.";
+                TxtCustomTeacherBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(107, 33, 168));
+            }
+
+            // Kart 1: Ardışık Boşluk
+            SelectConsecutiveGapsCombo(t.CustomMaxConsecutiveGaps);
+            SetupWeightControl(SldTeacherCustomConsecutiveGapsWeight, TxtTeacherCustomConsecutiveGapsWeight, CmbTeacherCustomConsecutiveGapsWeight, t.CustomMaxConsecutiveGapsWeight);
+
+            // Kart 2: Tüm Gün Okulda Tutma
+            if (ChkTeacherCustomKeepFullDay != null)
+                ChkTeacherCustomKeepFullDay.IsChecked = t.KeepAtSchoolFullDay;
+            SetupWeightControl(SldTeacherCustomSpreadFullDayWeight, TxtTeacherCustomSpreadFullDayWeight, CmbTeacherCustomSpreadFullDayWeight, t.CustomSpreadFullDayWeight);
+
+            // Kart 3: Günlük & Haftalık Boşluk Limitleri
+            if (TxtTeacherCustomMaxDailyGaps != null)
+                TxtTeacherCustomMaxDailyGaps.Text = t.MaxGapsPerDay.ToString();
+            if (TxtTeacherCustomMaxWeeklyGaps != null)
+                TxtTeacherCustomMaxWeeklyGaps.Text = t.CustomMaxGapsPerWeek.ToString();
+
+            // Kart 4: Günlük & Haftalık Ders Sınırları ve Gün Toplama
+            if (TxtTeacherCustomMaxHoursPerDay != null)
+                TxtTeacherCustomMaxHoursPerDay.Text = t.MaxHoursPerDay.ToString();
+            if (TxtTeacherCustomMaxConsecutiveLessons != null)
+                TxtTeacherCustomMaxConsecutiveLessons.Text = t.MaxConsecutiveLessons.ToString();
+            if (ChkTeacherCustomEnforceMaxDays != null)
+                ChkTeacherCustomEnforceMaxDays.IsChecked = t.CustomEnforceMaxDaysPerWeek;
+            if (TxtTeacherCustomMaxDaysPerWeek != null)
+                TxtTeacherCustomMaxDaysPerWeek.Text = t.MaxDaysPerWeek.ToString();
+            if (ChkTeacherCustomEnforceMinDaily != null)
+                ChkTeacherCustomEnforceMinDaily.IsChecked = t.CustomEnforceMinDailyLessons;
+            if (TxtTeacherCustomMinHoursPerDay != null)
+                TxtTeacherCustomMinHoursPerDay.Text = t.MinHoursPerDay.ToString();
+            SetupWeightControl(SldTeacherCustomMinDailyWeight, TxtTeacherCustomMinDailyWeight, CmbTeacherCustomMinDailyWeight, t.CustomMinDailyLessonsWeight);
+
+            // Kart 5: Günlük Ders Yükü Dengesi
+            if (ChkTeacherCustomDailyBalance != null)
+                ChkTeacherCustomDailyBalance.IsChecked = t.CustomDailyBalance;
+            if (TxtTeacherCustomDailyVariance != null)
+                TxtTeacherCustomDailyVariance.Text = t.CustomDailyVariance.ToString();
+            SetupWeightControl(SldTeacherCustomDailyBalanceWeight, TxtTeacherCustomDailyBalanceWeight, CmbTeacherCustomDailyBalanceWeight, t.CustomDailyBalanceWeight);
+
+            // Kart 6: Aynı Sınıfa Üst Üste Ders Verme Engeli
+            if (ChkTeacherCustomPreventConsecutiveSameClass != null)
+                ChkTeacherCustomPreventConsecutiveSameClass.IsChecked = t.CustomPreventConsecutiveSameClass;
+            SetupWeightControl(SldTeacherCustomPreventConsecutiveSameClassWeight, TxtTeacherCustomPreventConsecutiveSameClassWeight, CmbTeacherCustomPreventConsecutiveSameClassWeight, t.CustomConsecutiveSameClassWeight);
+
+            // Kart 7: Boş Gün Tercihi
+            if (CmbTeacherCustomFreeDay != null)
+                CmbTeacherCustomFreeDay.SelectedItem = t.PreferredFreeDayName;
+
+            // Kart 8: Ders Bloklarını Yayma
+            if (ChkTeacherCustomSpreadLessons != null)
+                ChkTeacherCustomSpreadLessons.IsChecked = t.CustomSpreadLessonsOverDays;
+            if (ChkTeacherCustomMinDaySpan != null)
+                ChkTeacherCustomMinDaySpan.IsChecked = t.CustomMinDaySpanBetweenBlocks;
+        }
+        else
+        {
+            // Genel Kurallar Miras Alındı Rozeti
+            PnlTeacherCustomControls.IsEnabled = false;
+            PnlTeacherCustomControls.Opacity = 0.55;
+            if (PnlCustomTeacherBadge != null)
+            {
+                PnlCustomTeacherBadge.Background = new SolidColorBrush(Color.FromRgb(240, 253, 244)); // Açık Yeşil
+                PnlCustomTeacherBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(134, 239, 172)); // Yeşil Kenarlık
+            }
+            if (TxtCustomTeacherBadgeIcon != null)
+                TxtCustomTeacherBadgeIcon.Text = "🌐";
+            if (TxtCustomTeacherBadgeText != null)
+            {
+                TxtCustomTeacherBadgeText.Text = $"Bu öğretmen şu anda okulun GENEL KURALLARINI kullanıyor (Miras alındı). Değiştirmek için yukarıdan etkinleştirin.";
+                TxtCustomTeacherBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(22, 101, 52));
+            }
+
+            // Formda okulun genel kısıtlamalarını göster (Referans olarak izlenebilir)
+            SelectConsecutiveGapsCombo(_data.Constraints.MaxConsecutiveGaps);
+            SetupWeightControl(SldTeacherCustomConsecutiveGapsWeight, TxtTeacherCustomConsecutiveGapsWeight, CmbTeacherCustomConsecutiveGapsWeight, _data.Constraints.MaxConsecutiveGapsWeight);
+
+            if (ChkTeacherCustomKeepFullDay != null)
+                ChkTeacherCustomKeepFullDay.IsChecked = _data.Constraints.KeepTeachersAtSchoolFullDay;
+            SetupWeightControl(SldTeacherCustomSpreadFullDayWeight, TxtTeacherCustomSpreadFullDayWeight, CmbTeacherCustomSpreadFullDayWeight, _data.Constraints.SpreadFullDayWeight);
+
+            if (TxtTeacherCustomMaxDailyGaps != null)
+                TxtTeacherCustomMaxDailyGaps.Text = _data.Constraints.MaxTotalGapsPerDay.ToString();
+            if (TxtTeacherCustomMaxWeeklyGaps != null)
+                TxtTeacherCustomMaxWeeklyGaps.Text = _data.Constraints.MaxGapsPerWeek.ToString();
+
+            if (TxtTeacherCustomMaxHoursPerDay != null)
+                TxtTeacherCustomMaxHoursPerDay.Text = _data.Constraints.HoursPerDay.ToString();
+            if (TxtTeacherCustomMaxConsecutiveLessons != null)
+                TxtTeacherCustomMaxConsecutiveLessons.Text = "4";
+            if (ChkTeacherCustomEnforceMaxDays != null)
+                ChkTeacherCustomEnforceMaxDays.IsChecked = _data.Constraints.EnforceTeacherMaxDaysPerWeek;
+            if (TxtTeacherCustomMaxDaysPerWeek != null)
+                TxtTeacherCustomMaxDaysPerWeek.Text = _data.Constraints.DaysPerWeek.ToString();
+            if (ChkTeacherCustomEnforceMinDaily != null)
+                ChkTeacherCustomEnforceMinDaily.IsChecked = _data.Constraints.EnforceTeacherMinDailyLessons;
+            if (TxtTeacherCustomMinHoursPerDay != null)
+                TxtTeacherCustomMinHoursPerDay.Text = "2";
+            SetupWeightControl(SldTeacherCustomMinDailyWeight, TxtTeacherCustomMinDailyWeight, CmbTeacherCustomMinDailyWeight, _data.Constraints.TeacherMinDailyLessonsWeight);
+
+            if (ChkTeacherCustomDailyBalance != null)
+                ChkTeacherCustomDailyBalance.IsChecked = _data.Constraints.EnforceTeacherDailyBalance;
+            if (TxtTeacherCustomDailyVariance != null)
+                TxtTeacherCustomDailyVariance.Text = "2";
+            SetupWeightControl(SldTeacherCustomDailyBalanceWeight, TxtTeacherCustomDailyBalanceWeight, CmbTeacherCustomDailyBalanceWeight, _data.Constraints.TeacherDailyBalanceWeight);
+
+            if (ChkTeacherCustomPreventConsecutiveSameClass != null)
+                ChkTeacherCustomPreventConsecutiveSameClass.IsChecked = _data.Constraints.PreventConsecutiveSameClassLessons;
+            SetupWeightControl(SldTeacherCustomPreventConsecutiveSameClassWeight, TxtTeacherCustomPreventConsecutiveSameClassWeight, CmbTeacherCustomPreventConsecutiveSameClassWeight, _data.Constraints.ConsecutiveSameClassLessonsWeight);
+
+            if (CmbTeacherCustomFreeDay != null)
+                CmbTeacherCustomFreeDay.SelectedItem = t.PreferredFreeDayName;
+
+            if (ChkTeacherCustomSpreadLessons != null)
+                ChkTeacherCustomSpreadLessons.IsChecked = _data.Constraints.SpreadLessonsOverDays;
+            if (ChkTeacherCustomMinDaySpan != null)
+                ChkTeacherCustomMinDaySpan.IsChecked = _data.Constraints.EnforceMinDaySpanBetweenBlocks;
+        }
+
+        UpdateCustomTeachersSummary();
+        _isUpdatingCustomTeacherUI = false;
+    }
+
+    private void SelectConsecutiveGapsCombo(int gaps)
+    {
+        if (CmbTeacherCustomConsecutiveGaps == null) return;
+        for (int i = 0; i < CmbTeacherCustomConsecutiveGaps.Items.Count; i++)
+        {
+            if (CmbTeacherCustomConsecutiveGaps.Items[i] is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int tagVal) && tagVal == gaps)
+            {
+                CmbTeacherCustomConsecutiveGaps.SelectedIndex = i;
+                return;
+            }
+        }
+        CmbTeacherCustomConsecutiveGaps.SelectedIndex = 0;
+    }
+
+    private void ChkEnableCustomConstraints_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedCustomTeacher == null) return;
+
+        bool isEnabled = ChkEnableCustomConstraints.IsChecked == true;
+        _selectedCustomTeacher.HasCustomConstraints = isEnabled;
+
+        if (isEnabled)
+        {
+            // Genel ayarlardan ilk kopyayı alarak başlat
+            _selectedCustomTeacher.CustomMaxConsecutiveGaps = _data.Constraints.MaxConsecutiveGaps;
+            _selectedCustomTeacher.CustomMaxConsecutiveGapsWeight = _data.Constraints.MaxConsecutiveGapsWeight;
+            _selectedCustomTeacher.KeepAtSchoolFullDay = _data.Constraints.KeepTeachersAtSchoolFullDay;
+            _selectedCustomTeacher.CustomSpreadFullDayWeight = _data.Constraints.SpreadFullDayWeight;
+            _selectedCustomTeacher.MaxGapsPerDay = _data.Constraints.MaxTotalGapsPerDay;
+            _selectedCustomTeacher.CustomMaxGapsPerWeek = _data.Constraints.MaxGapsPerWeek;
+            _selectedCustomTeacher.MaxHoursPerDay = _data.Constraints.HoursPerDay;
+            _selectedCustomTeacher.MaxConsecutiveLessons = 4;
+            _selectedCustomTeacher.CustomEnforceMaxDaysPerWeek = _data.Constraints.EnforceTeacherMaxDaysPerWeek;
+            _selectedCustomTeacher.MaxDaysPerWeek = _data.Constraints.DaysPerWeek;
+            _selectedCustomTeacher.CustomEnforceMinDailyLessons = _data.Constraints.EnforceTeacherMinDailyLessons;
+            _selectedCustomTeacher.MinHoursPerDay = 2;
+            _selectedCustomTeacher.CustomMinDailyLessonsWeight = _data.Constraints.TeacherMinDailyLessonsWeight;
+            _selectedCustomTeacher.CustomDailyBalance = _data.Constraints.EnforceTeacherDailyBalance;
+            _selectedCustomTeacher.CustomDailyVariance = 2;
+            _selectedCustomTeacher.CustomDailyBalanceWeight = _data.Constraints.TeacherDailyBalanceWeight;
+            _selectedCustomTeacher.CustomPreventConsecutiveSameClass = _data.Constraints.PreventConsecutiveSameClassLessons;
+            _selectedCustomTeacher.CustomConsecutiveSameClassWeight = _data.Constraints.ConsecutiveSameClassLessonsWeight;
+            _selectedCustomTeacher.CustomSpreadLessonsOverDays = _data.Constraints.SpreadLessonsOverDays;
+            _selectedCustomTeacher.CustomMinDaySpanBetweenBlocks = _data.Constraints.EnforceMinDaySpanBetweenBlocks;
+        }
+
+        CmbCustomTeacherSelect?.Items.Refresh();
+        LoadTeacherCustomSettingsIntoForm(_selectedCustomTeacher);
+    }
+
+    private void BtnResetTeacherCustomConstraints_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedCustomTeacher == null) return;
+
+        _selectedCustomTeacher.HasCustomConstraints = false;
+        _selectedCustomTeacher.CustomMaxConsecutiveGaps = _data.Constraints.MaxConsecutiveGaps;
+        _selectedCustomTeacher.CustomMaxConsecutiveGapsWeight = _data.Constraints.MaxConsecutiveGapsWeight;
+        _selectedCustomTeacher.KeepAtSchoolFullDay = _data.Constraints.KeepTeachersAtSchoolFullDay;
+        _selectedCustomTeacher.CustomSpreadFullDayWeight = _data.Constraints.SpreadFullDayWeight;
+        _selectedCustomTeacher.MaxGapsPerDay = _data.Constraints.MaxTotalGapsPerDay;
+        _selectedCustomTeacher.CustomMaxGapsPerWeek = _data.Constraints.MaxGapsPerWeek;
+        _selectedCustomTeacher.MaxHoursPerDay = _data.Constraints.HoursPerDay;
+        _selectedCustomTeacher.MaxConsecutiveLessons = 4;
+        _selectedCustomTeacher.CustomEnforceMaxDaysPerWeek = _data.Constraints.EnforceTeacherMaxDaysPerWeek;
+        _selectedCustomTeacher.MaxDaysPerWeek = _data.Constraints.DaysPerWeek;
+        _selectedCustomTeacher.CustomEnforceMinDailyLessons = _data.Constraints.EnforceTeacherMinDailyLessons;
+        _selectedCustomTeacher.MinHoursPerDay = 2;
+        _selectedCustomTeacher.CustomMinDailyLessonsWeight = _data.Constraints.TeacherMinDailyLessonsWeight;
+        _selectedCustomTeacher.CustomDailyBalance = _data.Constraints.EnforceTeacherDailyBalance;
+        _selectedCustomTeacher.CustomDailyVariance = 2;
+        _selectedCustomTeacher.CustomDailyBalanceWeight = _data.Constraints.TeacherDailyBalanceWeight;
+        _selectedCustomTeacher.CustomPreventConsecutiveSameClass = _data.Constraints.PreventConsecutiveSameClassLessons;
+        _selectedCustomTeacher.CustomConsecutiveSameClassWeight = _data.Constraints.ConsecutiveSameClassLessonsWeight;
+        _selectedCustomTeacher.CustomSpreadLessonsOverDays = _data.Constraints.SpreadLessonsOverDays;
+        _selectedCustomTeacher.CustomMinDaySpanBetweenBlocks = _data.Constraints.EnforceMinDaySpanBetweenBlocks;
+
+        CmbCustomTeacherSelect?.Items.Refresh();
+        LoadTeacherCustomSettingsIntoForm(_selectedCustomTeacher);
+    }
+
+    private void TeacherCustomField_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _isUpdatingCustomTeacherUI) return;
+        SaveCurrentTeacherCustomSettings();
+    }
+
+    private void TeacherCustomField_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isUpdatingCustomTeacherUI) return;
+        SaveCurrentTeacherCustomSettings();
+    }
+
+    private void TeacherCustomField_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded || _isUpdatingCustomTeacherUI) return;
+        SaveCurrentTeacherCustomSettings();
+    }
+
+    private void CmbTeacherCustomFreeDay_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isUpdatingCustomTeacherUI) return;
+        if (sender is ComboBox cmb && cmb.SelectedItem is string selectedDay && _selectedCustomTeacher != null)
+        {
+            _selectedCustomTeacher.PreferredFreeDayName = selectedDay;
+            if (_selectedTeacherForAvailability == _selectedCustomTeacher)
+            {
+                BuildTeacherAvailabilityGrid();
+            }
+            DgTeacherConstraints?.Items.Refresh();
+        }
+    }
+
+    private void SaveCurrentTeacherCustomSettings()
+    {
+        if (_selectedCustomTeacher == null || !_selectedCustomTeacher.HasCustomConstraints) return;
+
+        // Kart 1: Ardışık Boşluk
+        if (CmbTeacherCustomConsecutiveGaps?.SelectedItem is ComboBoxItem gapsItem && int.TryParse(gapsItem.Tag?.ToString(), out int gaps))
+            _selectedCustomTeacher.CustomMaxConsecutiveGaps = gaps;
+
+        if (SldTeacherCustomConsecutiveGapsWeight != null)
+            _selectedCustomTeacher.CustomMaxConsecutiveGapsWeight = (int)Math.Round(SldTeacherCustomConsecutiveGapsWeight.Value);
+
+        // Kart 2: Tüm Gün Okulda Tutma
+        if (ChkTeacherCustomKeepFullDay != null)
+            _selectedCustomTeacher.KeepAtSchoolFullDay = ChkTeacherCustomKeepFullDay.IsChecked == true;
+
+        if (SldTeacherCustomSpreadFullDayWeight != null)
+            _selectedCustomTeacher.CustomSpreadFullDayWeight = (int)Math.Round(SldTeacherCustomSpreadFullDayWeight.Value);
+
+        // Kart 3: Günlük & Haftalık Boşluk Limitleri
+        if (TxtTeacherCustomMaxDailyGaps != null && int.TryParse(TxtTeacherCustomMaxDailyGaps.Text.Trim(), out int maxDailyGaps) && maxDailyGaps >= 0)
+            _selectedCustomTeacher.MaxGapsPerDay = maxDailyGaps;
+
+        if (TxtTeacherCustomMaxWeeklyGaps != null && int.TryParse(TxtTeacherCustomMaxWeeklyGaps.Text.Trim(), out int maxWeeklyGaps) && maxWeeklyGaps >= 0)
+            _selectedCustomTeacher.CustomMaxGapsPerWeek = maxWeeklyGaps;
+
+        // Kart 4: Günlük & Haftalık Ders Sınırları ve Gün Toplama
+        if (TxtTeacherCustomMaxHoursPerDay != null && int.TryParse(TxtTeacherCustomMaxHoursPerDay.Text.Trim(), out int maxHours) && maxHours > 0)
+            _selectedCustomTeacher.MaxHoursPerDay = maxHours;
+
+        if (TxtTeacherCustomMaxConsecutiveLessons != null && int.TryParse(TxtTeacherCustomMaxConsecutiveLessons.Text.Trim(), out int maxConsec) && maxConsec > 0)
+            _selectedCustomTeacher.MaxConsecutiveLessons = maxConsec;
+
+        if (ChkTeacherCustomEnforceMaxDays != null)
+            _selectedCustomTeacher.CustomEnforceMaxDaysPerWeek = ChkTeacherCustomEnforceMaxDays.IsChecked == true;
+
+        if (TxtTeacherCustomMaxDaysPerWeek != null && int.TryParse(TxtTeacherCustomMaxDaysPerWeek.Text.Trim(), out int maxDays) && maxDays is >= 1 and <= 7)
+            _selectedCustomTeacher.MaxDaysPerWeek = maxDays;
+
+        if (ChkTeacherCustomEnforceMinDaily != null)
+            _selectedCustomTeacher.CustomEnforceMinDailyLessons = ChkTeacherCustomEnforceMinDaily.IsChecked == true;
+
+        if (TxtTeacherCustomMinHoursPerDay != null && int.TryParse(TxtTeacherCustomMinHoursPerDay.Text.Trim(), out int minHours) && minHours >= 0)
+            _selectedCustomTeacher.MinHoursPerDay = minHours;
+
+        if (SldTeacherCustomMinDailyWeight != null)
+            _selectedCustomTeacher.CustomMinDailyLessonsWeight = (int)Math.Round(SldTeacherCustomMinDailyWeight.Value);
+
+        // Kart 5: Günlük Ders Yükü Dengesi
+        if (ChkTeacherCustomDailyBalance != null)
+            _selectedCustomTeacher.CustomDailyBalance = ChkTeacherCustomDailyBalance.IsChecked == true;
+
+        if (TxtTeacherCustomDailyVariance != null && int.TryParse(TxtTeacherCustomDailyVariance.Text.Trim(), out int dailyVar) && dailyVar is >= 1 and <= 5)
+            _selectedCustomTeacher.CustomDailyVariance = dailyVar;
+
+        if (SldTeacherCustomDailyBalanceWeight != null)
+            _selectedCustomTeacher.CustomDailyBalanceWeight = (int)Math.Round(SldTeacherCustomDailyBalanceWeight.Value);
+
+        // Kart 6: Aynı Sınıfa Üst Üste Ders Verme Engeli
+        if (ChkTeacherCustomPreventConsecutiveSameClass != null)
+            _selectedCustomTeacher.CustomPreventConsecutiveSameClass = ChkTeacherCustomPreventConsecutiveSameClass.IsChecked == true;
+
+        if (SldTeacherCustomPreventConsecutiveSameClassWeight != null)
+            _selectedCustomTeacher.CustomConsecutiveSameClassWeight = (int)Math.Round(SldTeacherCustomPreventConsecutiveSameClassWeight.Value);
+
+        // Kart 7: Boş Gün Tercihi
+        if (CmbTeacherCustomFreeDay?.SelectedItem is string selectedFreeDay)
+            _selectedCustomTeacher.PreferredFreeDayName = selectedFreeDay;
+
+        // Kart 8: Ders Bloklarını Yayma
+        if (ChkTeacherCustomSpreadLessons != null)
+            _selectedCustomTeacher.CustomSpreadLessonsOverDays = ChkTeacherCustomSpreadLessons.IsChecked == true;
+
+        if (ChkTeacherCustomMinDaySpan != null)
+            _selectedCustomTeacher.CustomMinDaySpanBetweenBlocks = ChkTeacherCustomMinDaySpan.IsChecked == true;
+    }
+
+    private void UpdateCustomTeachersSummary()
+    {
+        if (TxtCustomTeachersSummary == null) return;
+
+        var customTeachers = _data.Teachers.Where(t => t.HasCustomConstraints).ToList();
+        if (customTeachers.Count == 0)
+        {
+            TxtCustomTeachersSummary.Text = "💡 Şu anda hiçbir öğretmene özel kısıtlama tanımlı değil. Tüm öğretmenler okulun genel kurallarına tabidir.";
+            TxtCustomTeachersSummary.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+        }
+        else
+        {
+            var names = string.Join(", ", customTeachers.Select(t => t.Name));
+            TxtCustomTeachersSummary.Text = $"⭐ Özel Kısıt Tanımlı {customTeachers.Count} Öğretmen: {names}";
+            TxtCustomTeachersSummary.Foreground = new SolidColorBrush(Color.FromRgb(124, 58, 237));
         }
     }
 }

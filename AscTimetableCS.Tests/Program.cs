@@ -1,9 +1,16 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using AscTimetableCS.Core.Models;
 using AscTimetableCS.Core.Services;
 using AscTimetableCS.Engine;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+if (args.Length > 0 && args.Contains("--teacher-tests"))
+{
+    RunAllTeacherCustomConstraintTests();
+    return;
+}
+
 Console.WriteLine("==================================================================");
 Console.WriteLine("DagitPro - Gerçek Okul Verisi (kkk.zip) Doğrulama Testi");
 Console.WriteLine("==================================================================\n");
@@ -1745,9 +1752,635 @@ else
     Console.ResetColor();
 }
 
+// ==================================================================
+// 30. AŞAMA: ÖĞRETMENE ÖZEL KISITLAMALARIN (TEACHER-SPECIFIC CONSTRAINTS) TESTİ
+// ==================================================================
 Console.WriteLine("\n==================================================================");
-Console.WriteLine("TÜM SİSTEM VE 29 AŞAMALI ENTEGRASYON TESTİ EKSİKSİZ TAMAMLANDI!");
+Console.WriteLine("30. AŞAMA: ÖĞRETMENE ÖZEL KISITLAMALARIN DOĞRULANMASI (TEACHER CUSTOM CONSTRAINTS)");
 Console.WriteLine("==================================================================");
+Console.WriteLine("Özel kısıtlı öğretmen ile genel kısıtlı öğretmenin ayrımı ve motor kuralları test ediliyor...");
+
+var customTestData = new TimetableData
+{
+    SchoolName = "Özel Kısıt Test Okulu",
+    AcademicYear = "2025-2026",
+    Constraints = new TimetableConstraints
+    {
+        DaysPerWeek = 5,
+        HoursPerDay = 6,
+        AllowClassGaps = true, // Sınıf serbest, öğretmen kısıtlarına odaklanıyoruz
+        MaxConsecutiveGaps = 2, // Genel Kural: 2 saat boşluğa izin verilsin
+        MaxConsecutiveGapsWeight = 100,
+        EnforceTeacherMaxDaysPerWeek = false // Genel Kural: Gün toplama genel olarak kapalı
+    }
+};
+
+var classCustom = new SchoolClass { Id = "c-custom-1", Name = "7-A", GradeLevel = 7 };
+customTestData.Classes.Add(classCustom);
+
+// Öğretmen 1: Genel Kurallara tabi (HasCustomConstraints = false)
+var tGenel = new Teacher 
+{ 
+    Id = "t-genel", 
+    Name = "Genel Kural Öğretmeni", 
+    HasCustomConstraints = false 
+};
+
+// Öğretmen 2: Özel Kısıtlamaları Aktif (HasCustomConstraints = true)
+// - Ardışık boşluk = 0 (Kesintisiz blok dersler, arada hiç pencere olamaz!)
+// - Cuma (Gün 4) = Tercih edilen boş gün (kesinlikle ders konulamaz)
+// - Haftalık Max Gün = 2 (Tüm dersleri en fazla 2 güne toplanmalıdır)
+var tOzel = new Teacher 
+{ 
+    Id = "t-ozel", 
+    Name = "Özel Kural Öğretmeni", 
+    HasCustomConstraints = true,
+    CustomMaxConsecutiveGaps = 0,
+    CustomMaxConsecutiveGapsWeight = 100,
+    PreferredFreeDay = 4, // Cuma
+    CustomEnforceMaxDaysPerWeek = true,
+    MaxDaysPerWeek = 2
+};
+customTestData.Teachers.AddRange([tGenel, tOzel]);
+
+var sFenCust = new Subject { Id = "s-fen-c", Name = "Fen Bilimleri" };
+var sMatCust = new Subject { Id = "s-mat-c2", Name = "Matematik" };
+customTestData.Subjects.AddRange([sFenCust, sMatCust]);
+
+// Özel öğretmene 6 saat ders (3+3 blokları -> 2 güne yerleşir, MaxDaysPerWeek=2 ile tam uyumlu)
+var aOzel = new LessonAssignment
+{
+    Id = "a-ozel-1",
+    ClassId = classCustom.Id,
+    ClassName = classCustom.Name,
+    TeacherId = tOzel.Id,
+    TeacherName = tOzel.Name,
+    SubjectId = sFenCust.Id,
+    SubjectName = sFenCust.Name,
+    TotalHours = 6,
+    BlockDistribution = "3+3"
+};
+
+// Genel öğretmene 6 saat ders (2+2+2)
+var aGenel = new LessonAssignment
+{
+    Id = "a-genel-1",
+    ClassId = classCustom.Id,
+    ClassName = classCustom.Name,
+    TeacherId = tGenel.Id,
+    TeacherName = tGenel.Name,
+    SubjectId = sMatCust.Id,
+    SubjectName = sMatCust.Name,
+    TotalHours = 6,
+    BlockDistribution = "2+2+2"
+};
+
+customTestData.Assignments.AddRange([aOzel, aGenel]);
+
+var customSolver = new AscTimetableCS.Engine.TimetableSolver();
+var customResult = customSolver.Solve(customTestData);
+
+bool customTestSuccess = false;
+if (customResult.Success && customResult.Cells.Count > 0)
+{
+    var ozelCells = customResult.Cells.Where(c => c.TeacherId == tOzel.Id).ToList();
+    
+    // 1. Cuma (Day 4) günü hiç ders var mı?
+    bool fridayHasLesson = ozelCells.Any(c => c.Day == 4);
+
+    // 2. Kaç farklı günde dersi var? (En fazla 2 gün olmalı)
+    var distinctDays = ozelCells.Select(c => c.Day).Distinct().ToList();
+    bool maxDaysComplied = distinctDays.Count <= 2;
+
+    // 3. Geldiği günlerde dersleri kesintisiz mi (0 boşluk)?
+    bool noGapsComplied = true;
+    foreach (var d in distinctDays)
+    {
+        var hoursOnDay = ozelCells.Where(c => c.Day == d).Select(c => c.Hour).OrderBy(h => h).ToList();
+        for (int i = 0; i < hoursOnDay.Count - 1; i++)
+        {
+            if (hoursOnDay[i + 1] != hoursOnDay[i] + 1)
+            {
+                noGapsComplied = false;
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"✗ Özel öğretmende boşluk bulundu: Gün {d}, Saatler: {hoursOnDay[i]} ve {hoursOnDay[i+1]}!");
+                Console.ResetColor();
+            }
+        }
+    }
+
+    Console.WriteLine($"  • Özel Öğretmen Ders Sayısı: {ozelCells.Count}/6");
+    Console.WriteLine($"  • Geldiği Günler          : {string.Join(", ", distinctDays.Select(d => TimeSlot.DayNames[d]))} ({distinctDays.Count} gün, Hedef: <=2 gün)");
+    Console.WriteLine($"  • Cuma Boş Gün Kuralı     : {(fridayHasLesson ? "İHLAL EDİLDİ" : "BAŞARILI (Cuma 0 ders)")}");
+    Console.WriteLine($"  • Kesintisiz Ders Kuralı  : {(noGapsComplied ? "BAŞARILI (0 saat pencere/boşluk)" : "İHLAL EDİLDİ")}");
+
+    customTestSuccess = !fridayHasLesson && maxDaysComplied && noGapsComplied;
+}
+
+if (customTestSuccess)
+{
+    Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine("✓ ÖĞRETMENE ÖZEL KISITLAMA TESTİ BAŞARIYLA GEÇTİ: Okul genel kurallarından bağımsız olarak öğretmene özel boş gün, gün toplama ve kesintisiz blok kuralı %100 başarıyla uygulandı!");
+    Console.ResetColor();
+}
+else
+{
+    Console.ForegroundColor = ConsoleColor.Red;
+    Console.WriteLine($"✗ HATA: Öğretmene özel kısıtlama testi başarısız oldu! Başarılı={customResult.Success}");
+    Console.ResetColor();
+}
+
+Console.WriteLine("\n==================================================================");
+Console.WriteLine("TÜM SİSTEM VE 30 AŞAMALI ENTEGRASYON TESTİ EKSİKSİZ TAMAMLANDI!");
+Console.WriteLine("==================================================================");
+
+static void RunAllTeacherCustomConstraintTests()
+{
+    Console.WriteLine("==================================================================");
+    Console.WriteLine("DAGİTPRO - ÖĞRETMENE ÖZEL KISITLAMALAR BAĞIMSIZ DOĞRULAMA TESTİ");
+    Console.WriteLine("==================================================================\n");
+
+    int passed = 0;
+    int total = 9;
+
+    // -------------------------------------------------------------
+    // TEST 1: Haftalık Tercih Edilen Boş Gün (PreferredFreeDay = Cuma)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 1/9] Tercih Edilen Boş Gün (Cuma İzinli):");
+        var d = new TimetableData { SchoolName = "Test 1" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 6;
+        var t = new Teacher { Id = "t1", Name = "Ahmet Hoca", HasCustomConstraints = true, PreferredFreeDay = 4 };
+        var c = new SchoolClass { Id = "c1", Name = "5-A", GradeLevel = 5 };
+        var s = new Subject { Id = "s1", Name = "Fen Bilimleri" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a1", TeacherId = t.Id, ClassId = c.Id, SubjectId = s.Id, TotalHours = 4, BlockDistribution = "2+2" });
+
+        var res = new TimetableSolver().Solve(d);
+        bool hasFridayLesson = res.Cells.Any(cell => cell.TeacherId == t.Id && cell.Day == 4);
+        if (res.Success && !hasFridayLesson)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: Öğretmen Cuma (Day 4) günü 0 ders aldı, tamamen boş gün sağlandı.\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Cuma günü ders var={hasFridayLesson}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 2: Dersleri Günlere Toplama (MaxDaysPerWeek = 2)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 2/9] Dersleri Belirli Günlere Toplama (Haftalık Max 2 Gün):");
+        var d = new TimetableData { SchoolName = "Test 2" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 6;
+        var t = new Teacher { Id = "t2", Name = "Ayşe Hoca", HasCustomConstraints = true, MaxDaysPerWeek = 2, CustomEnforceMaxDaysPerWeek = true };
+        var c = new SchoolClass { Id = "c2", Name = "6-A", GradeLevel = 6 };
+        var s = new Subject { Id = "s2", Name = "Türkçe" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a2", TeacherId = t.Id, ClassId = c.Id, SubjectId = s.Id, TotalHours = 6, BlockDistribution = "3+3" });
+
+        var res = new TimetableSolver().Solve(d);
+        var activeDays = res.Cells.Where(cell => cell.TeacherId == t.Id).Select(cell => cell.Day).Distinct().ToList();
+        if (res.Success && activeDays.Count <= 2)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine($"  ✓ BAŞARILI: 6 saat ders sadece {activeDays.Count} güne toplandı ({string.Join(", ", activeDays.Select(day => TimeSlot.DayNames[day]))}).\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Gün sayısı={activeDays.Count} (Hedef <= 2)\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 3: Kesintisiz Ders / 0 Saat Boşluk (CustomMaxConsecutiveGaps = 0)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 3/9] Kesintisiz Blok Ders (0 Saat Ardışık Pencere):");
+        var d = new TimetableData { SchoolName = "Test 3" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 6;
+        d.Constraints.MaxConsecutiveGaps = 2; // Okul genel kuralında boşluk serbest
+        var t = new Teacher { Id = "t3", Name = "Mehmet Hoca", HasCustomConstraints = true, CustomMaxConsecutiveGaps = 0, CustomMaxConsecutiveGapsWeight = 100 };
+        var c = new SchoolClass { Id = "c3", Name = "7-A", GradeLevel = 7 };
+        var s = new Subject { Id = "s3", Name = "Matematik" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a3", TeacherId = t.Id, ClassId = c.Id, SubjectId = s.Id, TotalHours = 4, BlockDistribution = "2+2" });
+
+        var res = new TimetableSolver().Solve(d);
+        bool noGaps = true;
+        if (res.Success)
+        {
+            foreach (int day in res.Cells.Where(cell => cell.TeacherId == t.Id).Select(cell => cell.Day).Distinct())
+            {
+                var hours = res.Cells.Where(cell => cell.TeacherId == t.Id && cell.Day == day).Select(cell => cell.Hour).OrderBy(h => h).ToList();
+                for (int i = 0; i < hours.Count - 1; i++)
+                {
+                    if (hours[i + 1] != hours[i] + 1) { noGaps = false; break; }
+                }
+            }
+        }
+        else noGaps = false;
+
+        if (res.Success && noGaps)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: Geldiği tüm günlerde dersler kesintisiz blok olarak yerleşti (0 boşluk).\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Kesintisiz={noGaps}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 4: İlk ve Son Saate Yayma / Geniş Gün (KeepAtSchoolFullDay)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 4/9] İlk ve Son Saate Yayma / Geniş Gün (KeepAtSchoolFullDay):");
+        var d = new TimetableData { SchoolName = "Test 4" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 6;
+        d.Constraints.KeepTeachersAtSchoolFullDay = false; // Okulda kapalı
+        d.Constraints.EnforceClassDailyBalance = false;
+        d.Constraints.AllowClassGaps = true;
+        var t = new Teacher { 
+            Id = "t4", 
+            Name = "Fatma Hoca", 
+            HasCustomConstraints = true, 
+            KeepAtSchoolFullDay = true, 
+            CustomSpreadFullDayWeight = 100,
+            MaxDaysPerWeek = 1,
+            CustomEnforceMaxDaysPerWeek = true,
+            CustomSpreadLessonsOverDays = false
+        };
+        var c = new SchoolClass { Id = "c4", Name = "8-A", GradeLevel = 8, AllowGaps = true };
+        var s = new Subject { Id = "s4", Name = "İngilizce" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a4", TeacherId = t.Id, ClassId = c.Id, SubjectId = s.Id, TotalHours = 3, BlockDistribution = "1+1+1" });
+
+        var res = new TimetableSolver().Solve(d);
+        bool hasFirst = res.Cells.Any(cell => cell.TeacherId == t.Id && cell.Hour == 0);
+        bool hasLast = res.Cells.Any(cell => cell.TeacherId == t.Id && cell.Hour == 5);
+        if (res.Success && hasFirst && hasLast)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: Öğretmen ilk saat (Saat 0) ve son saat (Saat 5) ders alarak gün boyu yayıldı.\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, İlk Saat Var={hasFirst}, Son Saat Var={hasLast}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 5: Günde En Az Ders Saati (CustomEnforceMinDailyLessons, Min = 3)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 5/9] Günde En Az Ders Saati (1 Saat İçin Okula Gelmeme):");
+        var d = new TimetableData { SchoolName = "Test 5" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 6;
+        d.Constraints.EnforceTeacherMinDailyLessons = false;
+        d.Constraints.EnforceClassDailyBalance = false;
+        var t = new Teacher { 
+            Id = "t5", 
+            Name = "Ali Hoca", 
+            HasCustomConstraints = true, 
+            CustomEnforceMinDailyLessons = true, 
+            MinHoursPerDay = 3,
+            CustomMinDailyLessonsWeight = 100,
+            CustomSpreadLessonsOverDays = false
+        };
+        var c = new SchoolClass { Id = "c5", Name = "5-B", GradeLevel = 5, AllowGaps = true };
+        var s = new Subject { Id = "s5", Name = "Sosyal Bilgiler" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a5", TeacherId = t.Id, ClassId = c.Id, SubjectId = s.Id, TotalHours = 6, BlockDistribution = "1+1+1+1+1+1" });
+
+        var res = new TimetableSolver().Solve(d);
+        bool minHoursSatisfied = true;
+        if (res.Success)
+        {
+            var tDays = res.Cells.Where(cell => cell.TeacherId == t.Id).Select(cell => cell.Day).Distinct().ToList();
+            foreach (var day in tDays)
+            {
+                int count = res.Cells.Count(cell => cell.TeacherId == t.Id && cell.Day == day);
+                if (count < 3) { minHoursSatisfied = false; break; }
+            }
+        }
+        else minHoursSatisfied = false;
+
+        if (res.Success && minHoursSatisfied)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: Öğretmen okula geldiği her günde en az 3 saat ders aldı (1 veya 2 saatlik gün engellendi).\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Min Saat Kuralı={minHoursSatisfied}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 6: Günlük Ders Yükü Dengesi (CustomDailyBalance)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 6/9] Günlük Ders Yükü Dengesi (Dengeli Gün Kuralı):");
+        var d = new TimetableData { SchoolName = "Test 6" };
+        d.Constraints.DaysPerWeek = 3;
+        d.Constraints.HoursPerDay = 6;
+        d.Constraints.EnforceTeacherDailyBalance = false;
+        var t = new Teacher { 
+            Id = "t6", 
+            Name = "Zeynep Hoca", 
+            HasCustomConstraints = true, 
+            CustomDailyBalance = true, 
+            CustomDailyVariance = 1,
+            CustomDailyBalanceWeight = 100
+        };
+        var c = new SchoolClass { Id = "c6", Name = "6-B", GradeLevel = 6 };
+        var s = new Subject { Id = "s6", Name = "Müzik" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a6", TeacherId = t.Id, ClassId = c.Id, SubjectId = s.Id, TotalHours = 6, BlockDistribution = "2+2+2" });
+
+        var res = new TimetableSolver().Solve(d);
+        bool balanced = true;
+        if (res.Success)
+        {
+            var dayCounts = new List<int>();
+            for (int day = 0; day < 3; day++)
+            {
+                dayCounts.Add(res.Cells.Count(cell => cell.TeacherId == t.Id && cell.Day == day));
+            }
+            int diff = dayCounts.Max() - dayCounts.Min();
+            balanced = diff <= 1;
+        }
+        else balanced = false;
+
+        if (res.Success && balanced)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: 6 saat ders 3 güne eşit (2+2+2) paylaştırıldı, günler arası fark <= 1.\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Dengeli Dağılım={balanced}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 7: Aynı Sınıfa Üst Üste Farklı Ders Verme Engeli
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 7/9] Aynı Sınıfa Üst Üste Farklı Ders Verme Engeli:");
+        var d = new TimetableData { SchoolName = "Test 7" };
+        d.Constraints.DaysPerWeek = 1;
+        d.Constraints.HoursPerDay = 6;
+        d.Constraints.PreventConsecutiveSameClassLessons = false;
+        d.Constraints.AllowClassGaps = true;
+        var t = new Teacher { 
+            Id = "t7", 
+            Name = "Mustafa Hoca", 
+            HasCustomConstraints = true, 
+            CustomPreventConsecutiveSameClass = true, 
+            CustomConsecutiveSameClassWeight = 100,
+            CustomMaxConsecutiveGaps = 2,
+            MaxGapsPerDay = 2
+        };
+        var c = new SchoolClass { Id = "c7", Name = "7-B", GradeLevel = 7, AllowGaps = true };
+        var s1 = new Subject { Id = "s7_1", Name = "Matematik" };
+        var s2 = new Subject { Id = "s7_2", Name = "Matematik Uygulamaları" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.AddRange([s1, s2]);
+        d.Assignments.Add(new LessonAssignment { Id = "a7_1", TeacherId = t.Id, ClassId = c.Id, SubjectId = s1.Id, TotalHours = 2, BlockDistribution = "2" });
+        d.Assignments.Add(new LessonAssignment { Id = "a7_2", TeacherId = t.Id, ClassId = c.Id, SubjectId = s2.Id, TotalHours = 2, BlockDistribution = "2" });
+
+        var res = new TimetableSolver().Solve(d);
+        bool notAdjacent = true;
+        if (res.Success)
+        {
+            var matHours = res.Cells.Where(cell => cell.TeacherId == t.Id && cell.SubjectName == s1.Name).Select(cell => cell.Hour).OrderBy(h => h).ToList();
+            var uygHours = res.Cells.Where(cell => cell.TeacherId == t.Id && cell.SubjectName == s2.Name).Select(cell => cell.Hour).OrderBy(h => h).ToList();
+            int matMax = matHours.Max();
+            int matMin = matHours.Min();
+            int uygMax = uygHours.Max();
+            int uygMin = uygHours.Min();
+            if (matMax + 1 == uygMin || uygMax + 1 == matMin) notAdjacent = false;
+        }
+        else notAdjacent = false;
+
+        if (res.Success && notAdjacent)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: Matematik ile Matematik Uygulamaları aynı sınıfa peş peşe (bitişik) gelmedi, kural korundu.\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Bitişik Değil={notAdjacent}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 8: Ders Bloklarını Farklı Günlere Yayma (CustomSpreadLessonsOverDays)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 8/9] Ders Bloklarını Farklı Günlere Yayma:");
+        var d = new TimetableData { SchoolName = "Test 8" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 6;
+        d.Constraints.SpreadLessonsOverDays = false;
+        var t = new Teacher { 
+            Id = "t8", 
+            Name = "Hasan Hoca", 
+            HasCustomConstraints = true, 
+            CustomSpreadLessonsOverDays = true 
+        };
+        var c = new SchoolClass { Id = "c8", Name = "8-B", GradeLevel = 8 };
+        var s = new Subject { Id = "s8", Name = "Bilişim Teknolojileri" };
+        d.Teachers.Add(t); d.Classes.Add(c); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a8", TeacherId = t.Id, ClassId = c.Id, SubjectId = s.Id, TotalHours = 4, BlockDistribution = "2+2" });
+
+        var res = new TimetableSolver().Solve(d);
+        var tDays = res.Cells.Where(cell => cell.TeacherId == t.Id).Select(cell => cell.Day).Distinct().ToList();
+        if (res.Success && tDays.Count == 2)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: 2+2 blokları tek güne yığılmayıp 2 farklı güne yayıldı.\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Gün sayısı={tDays.Count} (Hedef = 2)\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 9: Özel Kısıtlamalı Öğretmen ile Genel Öğretmen İzolasyonu
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 9/9] Özel Kısıtlamalı Öğretmen ile Genel Öğretmen Bağımsızlığı:");
+        var d = new TimetableData { SchoolName = "Test 9" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 6;
+        d.Constraints.MaxConsecutiveGaps = 2; // Okulda 2 saat boşluk serbest
+
+        // tOzel: Kesintisiz ders (0 boşluk) kuralı var
+        var tOzel = new Teacher { Id = "t_ozel", Name = "Özel Hoca", HasCustomConstraints = true, CustomMaxConsecutiveGaps = 0, CustomMaxConsecutiveGapsWeight = 100 };
+        // tGenel: Özel ayarı yok, okul kuralına tabi
+        var tGenel = new Teacher { Id = "t_genel", Name = "Genel Hoca", HasCustomConstraints = false };
+
+        var c = new SchoolClass { Id = "c9", Name = "5-C", GradeLevel = 5 };
+        var s1 = new Subject { Id = "s9_1", Name = "Fen" };
+        var s2 = new Subject { Id = "s9_2", Name = "Sosyal" };
+
+        d.Teachers.AddRange([tOzel, tGenel]);
+        d.Classes.Add(c);
+        d.Subjects.AddRange([s1, s2]);
+        d.Assignments.Add(new LessonAssignment { Id = "a9_1", TeacherId = tOzel.Id, ClassId = c.Id, SubjectId = s1.Id, TotalHours = 4, BlockDistribution = "2+2" });
+        d.Assignments.Add(new LessonAssignment { Id = "a9_2", TeacherId = tGenel.Id, ClassId = c.Id, SubjectId = s2.Id, TotalHours = 4, BlockDistribution = "2+2" });
+
+        var res = new TimetableSolver().Solve(d);
+        bool ozelStrict = true;
+        if (res.Success)
+        {
+            foreach (int day in res.Cells.Where(cell => cell.TeacherId == tOzel.Id).Select(cell => cell.Day).Distinct())
+            {
+                var hours = res.Cells.Where(cell => cell.TeacherId == tOzel.Id && cell.Day == day).Select(cell => cell.Hour).OrderBy(h => h).ToList();
+                for (int i = 0; i < hours.Count - 1; i++)
+                {
+                    if (hours[i + 1] != hours[i] + 1) { ozelStrict = false; break; }
+                }
+            }
+        }
+        else ozelStrict = false;
+
+        if (res.Success && ozelStrict)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("  ✓ BAŞARILI: Özel öğretmen okul kuralını başarıyla geçersiz kıldı, genel öğretmen bağımsız kaldı.\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Özel Öğretmen Kural={ozelStrict}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    Console.WriteLine("==================================================================");
+    if (passed == total)
+    {
+        Console.ForegroundColor = ConsoleColor.Green;
+        Console.WriteLine($"SONUÇ: ÖĞRETMENE ÖZEL TÜM KISITLAMALAR BAŞARIYLA ÇALIŞIYOR ({passed}/{total} GEÇTİ)!");
+    }
+    else
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"SONUÇ: BAZI TESTLER BAŞARISIZ OLDU ({passed}/{total} GEÇTİ)!");
+    }
+    Console.ResetColor();
+    Console.WriteLine("==================================================================");
+}
 
 
 

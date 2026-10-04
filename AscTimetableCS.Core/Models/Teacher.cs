@@ -41,7 +41,13 @@ public class Teacher : INotifyPropertyChanged
         set { if (_maxHoursPerDay != value) { _maxHoursPerDay = value; OnPropertyChanged(); } } 
     }
 
-    public int MinHoursPerDay { get; set; } = 2;
+    private int _minHoursPerDay = 2;
+    public int MinHoursPerDay 
+    { 
+        get => _minHoursPerDay; 
+        set { if (_minHoursPerDay != value) { _minHoursPerDay = value; OnPropertyChanged(); } } 
+    }
+
     public int MaxHoursPerWeek { get; set; } = 30;
 
     private int _maxDaysPerWeek = 5;
@@ -173,5 +179,173 @@ public class Teacher : INotifyPropertyChanged
     // Nöbetçi olduğu günler (0: Pazartesi ... 4: Cuma)
     public List<int> DutyDays { get; set; } = [];
 
-    public override string ToString() => $"{Name} ({Branch})";
+    // ==========================================================
+    // ÖĞRETMEN BAZLI ÖZEL KISITLAMA ALANLARI (MİRAS & GEÇERSİZ KILMA)
+    // ==========================================================
+    private bool _hasCustomConstraints = false;
+    /// <summary>
+    /// Bu öğretmen için okulun genel kısıtlamalarını geçersiz kılıp kişiye özel kuralları devreye sokar.
+    /// </summary>
+    public bool HasCustomConstraints
+    {
+        get => _hasCustomConstraints;
+        set 
+        { 
+            if (_hasCustomConstraints != value) 
+            { 
+                _hasCustomConstraints = value; 
+                OnPropertyChanged(); 
+                OnPropertyChanged(nameof(CustomStatusBadge)); 
+                OnPropertyChanged(nameof(DisplayNameWithBadge)); 
+            } 
+        }
+    }
+
+    private int _customMaxConsecutiveGaps = 1;
+    /// <summary>
+    /// Öğretmene özel peş peşe (ardışık) boşluk limiti (0: Boşluk yasak, 1: En fazla 1 saat, 2: En fazla 2 saat, 99: Serbest)
+    /// </summary>
+    public int CustomMaxConsecutiveGaps
+    {
+        get => _customMaxConsecutiveGaps;
+        set { if (_customMaxConsecutiveGaps != value) { _customMaxConsecutiveGaps = value; OnPropertyChanged(); } }
+    }
+
+    private int _customMaxConsecutiveGapsWeight = 100;
+    /// <summary>
+    /// Öğretmene özel peş peşe boşluk kuralı önem/ağırlık derecesi (%0 - %100)
+    /// </summary>
+    public int CustomMaxConsecutiveGapsWeight
+    {
+        get => _customMaxConsecutiveGapsWeight;
+        set { if (_customMaxConsecutiveGapsWeight != value) { _customMaxConsecutiveGapsWeight = value; OnPropertyChanged(); } }
+    }
+
+    private int _customSpreadFullDayWeight = 80;
+    /// <summary>
+    /// Öğretmene özel ilk ve son saate yayma (geniş gün) önem derecesi (%0 - %100)
+    /// </summary>
+    public int CustomSpreadFullDayWeight
+    {
+        get => _customSpreadFullDayWeight;
+        set { if (_customSpreadFullDayWeight != value) { _customSpreadFullDayWeight = value; OnPropertyChanged(); } }
+    }
+
+    private int _customMaxGapsPerWeek = 6;
+    /// <summary>
+    /// Öğretmene özel haftalık toplam pencere / boşluk limiti
+    /// </summary>
+    public int CustomMaxGapsPerWeek
+    {
+        get => _customMaxGapsPerWeek;
+        set { if (_customMaxGapsPerWeek != value) { _customMaxGapsPerWeek = value; OnPropertyChanged(); } }
+    }
+
+    private bool _customEnforceMinDailyLessons = true;
+    /// <summary>
+    /// Öğretmene özel geldiği gün en az ders saati kuralı (1 saat için okula gelmeme)
+    /// </summary>
+    public bool CustomEnforceMinDailyLessons
+    {
+        get => _customEnforceMinDailyLessons;
+        set { if (_customEnforceMinDailyLessons != value) { _customEnforceMinDailyLessons = value; OnPropertyChanged(); } }
+    }
+
+    private int _customMinDailyLessonsWeight = 80;
+    /// <summary>
+    /// Öğretmene özel min günlük ders kuralı ağırlığı (%0 - %100)
+    /// </summary>
+    public int CustomMinDailyLessonsWeight
+    {
+        get => _customMinDailyLessonsWeight;
+        set { if (_customMinDailyLessonsWeight != value) { _customMinDailyLessonsWeight = value; OnPropertyChanged(); } }
+    }
+
+    private bool _customEnforceMaxDaysPerWeek = true;
+    /// <summary>
+    /// Öğretmene özel haftalık maksimum gün sayısı / dersleri belirli günlere toplama kuralı
+    /// </summary>
+    public bool CustomEnforceMaxDaysPerWeek
+    {
+        get => _customEnforceMaxDaysPerWeek;
+        set { if (_customEnforceMaxDaysPerWeek != value) { _customEnforceMaxDaysPerWeek = value; OnPropertyChanged(); } }
+    }
+
+    private bool _customDailyBalance = false;
+    /// <summary>
+    /// Öğretmene özel günlük ders yükü dengesi kuralı
+    /// </summary>
+    public bool CustomDailyBalance
+    {
+        get => _customDailyBalance;
+        set { if (_customDailyBalance != value) { _customDailyBalance = value; OnPropertyChanged(); } }
+    }
+
+    private int _customDailyVariance = 2;
+    /// <summary>
+    /// Öğretmene özel günlük ders yükü dengesinde günler arası izin verilen maksimum fark
+    /// </summary>
+    public int CustomDailyVariance
+    {
+        get => _customDailyVariance;
+        set { if (_customDailyVariance != value) { _customDailyVariance = value; OnPropertyChanged(); } }
+    }
+
+    private int _customDailyBalanceWeight = 80;
+    /// <summary>
+    /// Öğretmene özel günlük denge kuralı ağırlığı (%0 - %100)
+    /// </summary>
+    public int CustomDailyBalanceWeight
+    {
+        get => _customDailyBalanceWeight;
+        set { if (_customDailyBalanceWeight != value) { _customDailyBalanceWeight = value; OnPropertyChanged(); } }
+    }
+
+    private bool _customPreventConsecutiveSameClass = true;
+    /// <summary>
+    /// Aynı sınıfa üst üste farklı ders/blok vermeme engeli (örn: Mat ardından Mat Uyg.)
+    /// </summary>
+    public bool CustomPreventConsecutiveSameClass
+    {
+        get => _customPreventConsecutiveSameClass;
+        set { if (_customPreventConsecutiveSameClass != value) { _customPreventConsecutiveSameClass = value; OnPropertyChanged(); } }
+    }
+
+    private int _customConsecutiveSameClassWeight = 80;
+    /// <summary>
+    /// Aynı sınıfa üst üste farklı ders vermeme kuralı ağırlığı (%0 - %100)
+    /// </summary>
+    public int CustomConsecutiveSameClassWeight
+    {
+        get => _customConsecutiveSameClassWeight;
+        set { if (_customConsecutiveSameClassWeight != value) { _customConsecutiveSameClassWeight = value; OnPropertyChanged(); } }
+    }
+
+    private bool _customSpreadLessonsOverDays = true;
+    /// <summary>
+    /// Öğretmenin ders bloklarını günlere yayma kuralı
+    /// </summary>
+    public bool CustomSpreadLessonsOverDays
+    {
+        get => _customSpreadLessonsOverDays;
+        set { if (_customSpreadLessonsOverDays != value) { _customSpreadLessonsOverDays = value; OnPropertyChanged(); } }
+    }
+
+    private bool _customMinDaySpanBetweenBlocks = true;
+    /// <summary>
+    /// Öğretmenin ders blokları arasına gün boşluğu bırakma kuralı (ardışık gün yığılmasını önler)
+    /// </summary>
+    public bool CustomMinDaySpanBetweenBlocks
+    {
+        get => _customMinDaySpanBetweenBlocks;
+        set { if (_customMinDaySpanBetweenBlocks != value) { _customMinDaySpanBetweenBlocks = value; OnPropertyChanged(); } }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string CustomStatusBadge => HasCustomConstraints ? "⭐ Özel Ayarlı" : "🌐 Genel Ayar";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayNameWithBadge => HasCustomConstraints ? $"⭐ {Name} ({Branch}) [Özel Ayarlı]" : $"{Name} ({Branch})";
+
+    public override string ToString() => DisplayNameWithBadge;
 }
