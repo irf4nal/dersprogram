@@ -61,6 +61,16 @@ public partial class TimetableMainControl : UserControl
         RefreshEntityList();
         BuildTimetableGrid();
         UpdateAssignedLessonsPanel();
+
+        if (IsStandalone)
+        {
+            _ = Task.Run(async () =>
+            {
+                _ = Services.DagitProRemoteConfigService.CheckAiStatusAsync(forceRefresh: true);
+                await Task.Delay(3500);
+                await Dispatcher.InvokeAsync(() => Services.DagitProUpdateService.CheckForUpdatesAsync(GetParentWindow(), isManual: false, isStandalone: true));
+            });
+        }
     }
 
     private void CheckAutoSaveRecovery()
@@ -1715,15 +1725,42 @@ public partial class TimetableMainControl : UserControl
         AiChatScrollViewer.ScrollToEnd();
     }
 
-    private void BtnToggleAI_Click(object sender, RoutedEventArgs e)
+    private async void BtnToggleAI_Click(object sender, RoutedEventArgs e)
     {
         if (AiPanelColumn.Width.Value > 0)
         {
             AiPanelColumn.Width = new GridLength(0);
+            return;
         }
-        else
+
+        if (!IsStandalone)
         {
             AiPanelColumn.Width = new GridLength(360);
+            return;
+        }
+
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            var (isEnabled, disabledMessage) = await Services.DagitProRemoteConfigService.CheckAiStatusAsync(forceRefresh: false);
+            if (!isEnabled)
+            {
+                ModernMessageBox.Show(
+                    string.IsNullOrWhiteSpace(disabledMessage)
+                        ? "Yapay zeka (AI) özelliği yapımcı tarafından pasif hale getirilmiştir."
+                        : disabledMessage,
+                    "Yapay Zeka (AI) Bilgilendirmesi",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning,
+                    GetParentWindow());
+                return;
+            }
+
+            AiPanelColumn.Width = new GridLength(360);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
         }
     }
 
@@ -2200,12 +2237,8 @@ public partial class TimetableMainControl : UserControl
 
     private void BtnAbout_Click(object sender, RoutedEventArgs e)
     {
-        ModernMessageBox.Show(
-            "DagitPro - Akıllı Ders Dağıtım ve Yönetim Sistemi\n\n" +
-            "Program Yapımcısı: İrfan Al\n" +
-            "İletişim: irf4nal@gmail.com\n\n" +
-            "Sürüm: 2026.1 - Tüm hakları saklıdır.",
-            "Program Hakkında", MessageBoxButton.OK, MessageBoxImage.Information);
+        var dlg = new Views.AboutDialog(IsStandalone) { Owner = GetParentWindow() };
+        dlg.ShowDialog();
     }
 
     private void BtnOpenTeachers_Click(object sender, RoutedEventArgs e)

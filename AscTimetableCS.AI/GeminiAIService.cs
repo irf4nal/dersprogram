@@ -112,7 +112,11 @@ Görevin:
 3. Sorun dağıtım yapılamaması veya hata ile ilgiliyse MEB kuralları ve kısıtlamalar açısından müdüre adım adım ne yapması gerektiğini açıkça belirt.
 4. Yanıtında gereksiz teknik kod terimleri yerine DagitPro menülerini (Öğretmenler, Sınıflar, Ders Atamaları, Kısıtlar) referans göstererek pratik yönlendirmeler yap.";
 
-        string[] modelsToTry = new[] { "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3.8-flash" };
+        // Google Standart Ücretsiz Katman (Free Tier) Flash Modelleri:
+        // 1. gemini-3.8-flash (En gelişmiş, en hızlı akıl yürütme motoru - Ücretsiz)
+        // 2. gemini-3.6-flash (Kararlı Flash motoru - Ücretsiz)
+        // 3. gemini-flash-latest (En son kararlı Flash sürümü)
+        string[] modelsToTry = new[] { "gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest" };
 
         string key = _apiKey!.Trim();
         string lastError = "";
@@ -121,7 +125,8 @@ Görevin:
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
+                string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(key)}";
+                using var request = new HttpRequestMessage(HttpMethod.Post, url);
                 request.Headers.Add("x-goog-api-key", key);
 
                 var requestBody = new
