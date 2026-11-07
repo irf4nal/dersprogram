@@ -267,6 +267,27 @@ public partial class TeacherScheduleDialog : Window
         catch { return null; }
     }
 
+    private int GetMaxGapBetweenLessons(string teacherId, int day, List<ScheduleCell> solution)
+    {
+        var hours = solution
+            .Where(c => c.TeacherId == teacherId && c.Day == day)
+            .Select(c => c.Hour)
+            .Distinct()
+            .OrderBy(h => h)
+            .ToList();
+
+        if (hours.Count <= 1) return 0;
+
+        int maxGap = 0;
+        for (int i = 0; i < hours.Count - 1; i++)
+        {
+            int gap = hours[i + 1] - hours[i] - 1;
+            if (gap > maxGap)
+                maxGap = gap;
+        }
+        return maxGap;
+    }
+
     private void BtnCompactGaps_Click(object sender, RoutedEventArgs e)
     {
         if (_data.Solution == null)
@@ -275,89 +296,154 @@ public partial class TeacherScheduleDialog : Window
             return;
         }
 
-        int totalDays = _data.Constraints?.DaysPerWeek ?? 5;
-        bool hasAnyGap = false;
+        // 1. Kullanıcıdan izin verilen maksimum ders arası boşluk sınırını sor (0, 1 veya 2)
+        var optionsDlg = new GapCompactOptionsDialog { Owner = this };
+        if (optionsDlg.ShowDialog() != true)
+            return;
 
-        // 1. Önce programda gerçekten iç pencere (boşluk) var mı kontrol et
+        int maxAllowedGaps = optionsDlg.MaxAllowedGaps;
+        int totalDays = _data.Constraints?.DaysPerWeek ?? 5;
+
+        // 2. Hedef öğretmenin bu sınırı aşan günü var mı kontrol et
+        bool anyViolation = false;
         for (int d = 0; d < totalDays; d++)
         {
-            var dayLessons = _data.Solution
-                .Where(c => c.TeacherId == _teacher.Id && c.Day == d)
-                .ToList();
-
-            if (dayLessons.Count < 2) continue;
-
-            int minHour = dayLessons.Min(c => c.Hour);
-            int maxHour = dayLessons.Max(c => c.Hour);
-            var occupiedHours = dayLessons.Select(c => c.Hour).ToHashSet();
-
-            for (int h = minHour + 1; h < maxHour; h++)
+            if (GetMaxGapBetweenLessons(_teacher.Id, d, _data.Solution) > maxAllowedGaps)
             {
-                if (!occupiedHours.Contains(h))
-                {
-                    hasAnyGap = true;
-                    break;
-                }
+                anyViolation = true;
+                break;
             }
-            if (hasAnyGap) break;
         }
 
-        if (!hasAnyGap)
+        if (!anyViolation)
         {
-            ModernMessageBox.ShowSuccess("Öğretmenin haftalık programında kapatılacak boş ders (pencere) bulunmuyor. Dersler zaten aralıksız yerleşmiş durumda.", "Boşluk Yok", this);
+            ModernMessageBox.ShowSuccess(
+                $"Bu öğretmenin programında dersler arasında {maxAllowedGaps} saatten fazla boşluk bulunmuyor. Program zaten belirlediğiniz kritere uygundur.",
+                "Kriterlere Uygun", this);
             return;
         }
 
-        // 2. Boşlukları kapatmayı dene
-        int movedCount = 0;
+        // 3. Akıllı Doğrudan Kaydırma ve Çapraz Takas Motoru
+        int directShifts = 0;
+        int swaps = 0;
+
         for (int d = 0; d < totalDays; d++)
         {
-            bool movedInDay;
-            int maxIterations = 20;
-            do
+            int guard = 0;
+            const int maxIterationsPerDay = 30;
+
+            while (GetMaxGapBetweenLessons(_teacher.Id, d, _data.Solution) > maxAllowedGaps && ++guard < maxIterationsPerDay)
             {
-                movedInDay = false;
-                var dayLessons = _data.Solution
-                    .Where(c => c.TeacherId == _teacher.Id && c.Day == d)
-                    .ToList();
-
-                if (dayLessons.Count < 2) break;
-
-                int minHour = dayLessons.Min(c => c.Hour);
-                int maxHour = dayLessons.Max(c => c.Hour);
-                var occupiedHours = dayLessons.Select(c => c.Hour).ToHashSet();
-
-                for (int emptyHour = minHour + 1; emptyHour < maxHour; emptyHour++)
-                {
-                    if (occupiedHours.Contains(emptyHour)) continue;
-
-                    // Bu boş saatten sonraki, kilitli olmayan ve o saatte sınıfı müsait olan en yakın dersi bul
-                    var candCell = dayLessons
-                        .Where(c => c.Hour > emptyHour && !c.IsLocked)
-                        .OrderBy(c => c.Hour)
-                        .FirstOrDefault(c => !_data.Solution.Any(s => s != c && s.ClassId == c.ClassId && s.Day == d && s.Hour == emptyHour));
-
-                    if (candCell != null)
-                    {
-                        candCell.Hour = emptyHour;
-                        movedCount++;
-                        movedInDay = true;
-                        break; // Döngüyü tekrar başlatarak güncellenmiş saatlerle devam et
-                    }
-                }
-            } while (movedInDay && --maxIterations > 0);
+                bool progress = TryCompactOneGapForTeacher(d, maxAllowedGaps, ref directShifts, ref swaps);
+                if (!progress)
+                    break;
+            }
         }
 
         BuildScheduleGrid();
 
-        if (movedCount > 0)
+        int remainingMaxGap = 0;
+        for (int d = 0; d < totalDays; d++)
         {
-            ModernMessageBox.ShowSuccess($"{movedCount} ders saati öne kaydırılarak boşluklar başarıyla kapatıldı.", "Boşluklar Kapatıldı", this);
+            int g = GetMaxGapBetweenLessons(_teacher.Id, d, _data.Solution);
+            if (g > remainingMaxGap) remainingMaxGap = g;
+        }
+
+        if (directShifts > 0 || swaps > 0)
+        {
+            string summary = $"✓ Boşluk Kapatma Başarılı:\n\n" +
+                             $"• Doğrudan Kaydırılan Dersler: {directShifts}\n" +
+                             $"• Diğer Öğretmenlerle Güvenli Takas: {swaps}\n\n" +
+                             $"Kalan maksimum ders arası boşluk: {remainingMaxGap} saat (Hedef: en fazla {maxAllowedGaps} saat).\n" +
+                             $"Takas yapılan diğer hiçbir öğretmende {maxAllowedGaps} saatten fazla boşluk oluşturulmamıştır.";
+            ModernMessageBox.ShowSuccess(summary, "Boşluklar Kapatıldı", this);
         }
         else
         {
-            ModernMessageBox.ShowWarning("Programda boşluklar tespit edildi ancak ilgili saatlerde sınıfların başka öğretmenlerle dersleri çakıştığı veya dersler kilitli olduğu için kaydırma yapılamadı.", "Boşluklar Kapatılamadı", this);
+            ModernMessageBox.ShowWarning(
+                $"Dersler arasında {maxAllowedGaps} saatten fazla boşluk bulundu; ancak sınıfların dersleri kilitli olduğu veya takas yapılabilecek diğer öğretmenlerde {maxAllowedGaps} saatten fazla yeni boşluk oluşacağı için hiçbir öğretmenin programı bozulmadan değişim yapılamadı.",
+                "Güvenli Takas Bulunamadı", this);
         }
+    }
+
+    private bool TryCompactOneGapForTeacher(int day, int maxAllowedGaps, ref int directShifts, ref int swaps)
+    {
+        var teacherCells = _data.Solution
+            .Where(c => c.TeacherId == _teacher.Id && c.Day == day)
+            .OrderBy(c => c.Hour)
+            .ToList();
+
+        if (teacherCells.Count <= 1) return false;
+
+        var usedHours = new HashSet<int>(teacherCells.Select(c => c.Hour));
+        int minHour = teacherCells.First().Hour;
+        int maxHour = teacherCells.Last().Hour;
+
+        for (int emptyHour = minHour + 1; emptyHour < maxHour; emptyHour++)
+        {
+            if (usedHours.Contains(emptyHour)) continue;
+
+            var candCell = teacherCells
+                .Where(c => c.Hour > emptyHour && !c.IsLocked)
+                .OrderBy(c => c.Hour)
+                .FirstOrDefault();
+
+            if (candCell == null) continue;
+
+            int candOldHour = candCell.Hour;
+
+            // YÖNTEM A: Doğrudan Kaydırma
+            bool classFreeAtEmpty = !_data.Solution.Any(c => c.ClassId == candCell.ClassId && c.Day == day && c.Hour == emptyHour);
+            bool teacherFreeAtEmpty = !_data.Solution.Any(c => c.TeacherId == _teacher.Id && c.Day == day && c.Hour == emptyHour);
+
+            if (classFreeAtEmpty && teacherFreeAtEmpty)
+            {
+                candCell.Hour = emptyHour;
+                if (GetMaxGapBetweenLessons(_teacher.Id, day, _data.Solution) <= maxAllowedGaps)
+                {
+                    directShifts++;
+                    return true;
+                }
+                candCell.Hour = candOldHour;
+            }
+
+            // YÖNTEM B: Sınıf İçi Çapraz Öğretmen Takası (Cross-Teacher Swap)
+            var cellT2 = _data.Solution
+                .FirstOrDefault(c => c.Day == day &&
+                                     c.Hour == emptyHour &&
+                                     c.ClassId == candCell.ClassId &&
+                                     c.TeacherId != _teacher.Id &&
+                                     !c.IsLocked);
+
+            if (cellT2 != null)
+            {
+                string t2Id = cellT2.TeacherId;
+
+                bool t2FreeAtOldHour = !_data.Solution.Any(c => c != cellT2 && c.TeacherId == t2Id && c.Day == day && c.Hour == candOldHour);
+
+                if (t2FreeAtOldHour)
+                {
+                    int cellT2OldHour = cellT2.Hour;
+
+                    cellT2.Hour = candOldHour;
+                    candCell.Hour = emptyHour;
+
+                    int t2GapAfter = GetMaxGapBetweenLessons(t2Id, day, _data.Solution);
+                    int targetGapAfter = GetMaxGapBetweenLessons(_teacher.Id, day, _data.Solution);
+
+                    if (t2GapAfter <= maxAllowedGaps && targetGapAfter <= maxAllowedGaps)
+                    {
+                        swaps++;
+                        return true;
+                    }
+
+                    cellT2.Hour = cellT2OldHour;
+                    candCell.Hour = candOldHour;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void BtnBalanceDaily_Click(object sender, RoutedEventArgs e)
