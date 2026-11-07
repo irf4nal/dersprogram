@@ -70,6 +70,17 @@ public partial class ConstraintsDialog : Window
             default: CmbTeacherMinDailyLessons.SelectedIndex = 1; break;
         }
         ChkTeacherMaxDays.IsChecked = c.EnforceTeacherMaxDaysPerWeek;
+        if (CmbGeneralFreeDayWeight != null)
+        {
+            for (int i = 0; i < CmbGeneralFreeDayWeight.Items.Count; i++)
+            {
+                if (CmbGeneralFreeDayWeight.Items[i] is ComboBoxItem item && item.Tag?.ToString() == c.FreeDayWeight.ToString())
+                {
+                    CmbGeneralFreeDayWeight.SelectedIndex = i;
+                    break;
+                }
+            }
+        }
 
         // Ardışık Boşluk
         if (c.MaxConsecutiveGaps == 1)
@@ -687,6 +698,8 @@ public partial class ConstraintsDialog : Window
             default: c.TeacherMinDailyLessons = 3; break;
         }
         c.EnforceTeacherMaxDaysPerWeek = ChkTeacherMaxDays.IsChecked == true;
+        if (CmbGeneralFreeDayWeight?.SelectedItem is ComboBoxItem gItem && int.TryParse(gItem.Tag?.ToString(), out int gw))
+            c.FreeDayWeight = gw;
 
         switch (CmbConsecutiveGaps.SelectedIndex)
         {
@@ -1084,6 +1097,17 @@ public partial class ConstraintsDialog : Window
             // Kart 7: Boş Gün Tercihi
             if (CmbTeacherCustomFreeDay != null)
                 CmbTeacherCustomFreeDay.SelectedItem = t.PreferredFreeDayName;
+            if (CmbTeacherCustomFreeDayWeight != null)
+            {
+                for (int i = 0; i < CmbTeacherCustomFreeDayWeight.Items.Count; i++)
+                {
+                    if (CmbTeacherCustomFreeDayWeight.Items[i] is ComboBoxItem item && item.Tag?.ToString() == t.CustomFreeDayWeight.ToString())
+                    {
+                        CmbTeacherCustomFreeDayWeight.SelectedIndex = i;
+                        break;
+                    }
+                }
+            }
 
             // Kart 8: Ders Bloklarını Yayma
             if (ChkTeacherCustomSpreadLessons != null)
@@ -1148,6 +1172,17 @@ public partial class ConstraintsDialog : Window
 
             if (CmbTeacherCustomFreeDay != null)
                 CmbTeacherCustomFreeDay.SelectedItem = t.PreferredFreeDayName;
+            if (CmbTeacherCustomFreeDayWeight != null)
+            {
+                for (int i = 0; i < CmbTeacherCustomFreeDayWeight.Items.Count; i++)
+                {
+                    if (CmbTeacherCustomFreeDayWeight.Items[i] is ComboBoxItem item && item.Tag?.ToString() == _data.Constraints.FreeDayWeight.ToString())
+                    {
+                        CmbTeacherCustomFreeDayWeight.SelectedIndex = i;
+                        break;
+                    }
+                }
+            }
 
             if (ChkTeacherCustomSpreadLessons != null)
                 ChkTeacherCustomSpreadLessons.IsChecked = _data.Constraints.SpreadLessonsOverDays;
@@ -1340,6 +1375,8 @@ public partial class ConstraintsDialog : Window
         // Kart 7: Boş Gün Tercihi
         if (CmbTeacherCustomFreeDay?.SelectedItem is string selectedFreeDay)
             _selectedCustomTeacher.PreferredFreeDayName = selectedFreeDay;
+        if (CmbTeacherCustomFreeDayWeight?.SelectedItem is ComboBoxItem fdwItem && int.TryParse(fdwItem.Tag?.ToString(), out int fdw))
+            _selectedCustomTeacher.CustomFreeDayWeight = fdw;
 
         // Kart 8: Ders Bloklarını Yayma
         if (ChkTeacherCustomSpreadLessons != null)
@@ -1347,6 +1384,12 @@ public partial class ConstraintsDialog : Window
 
         if (ChkTeacherCustomMinDaySpan != null)
             _selectedCustomTeacher.CustomMinDaySpanBetweenBlocks = ChkTeacherCustomMinDaySpan.IsChecked == true;
+    }
+
+    private void CmbTeacherCustomFreeDayWeight_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isUpdatingCustomTeacherUI || _selectedCustomTeacher == null) return;
+        SaveCurrentTeacherCustomSettings();
     }
 
     private void UpdateCustomTeachersSummary()

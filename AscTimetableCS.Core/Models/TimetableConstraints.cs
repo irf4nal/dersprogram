@@ -41,6 +41,7 @@ public class TimetableConstraints
     // Ders yükü yeten öğretmenlerde ilk ve son saat doldurulup araya boşluk verilir, okulda kalış süresi artırılır.
     public bool KeepTeachersAtSchoolFullDay { get; set; } = false;
     public int SpreadFullDayWeight { get; set; } = 80; // 100 (%100 Zorunlu), 80 (%80 Yüksek), 50 (%50 Esnek), 0 (Kapalı)
+    public int FreeDayWeight { get; set; } = 100; // 100 (%100 Kesin Zorunlu), 90 (%90 Yüksek Öncelikli), 70 (%70 Esnek Tercih), 0 (Kapalı)
 
     // KISITLAMA UYGULANABİLİRLİK / ÖNEM DERECELERİ (%) (100: Sert kural, 80: Yüksek öncelik, 50: Esnek, 0: Devre dışı)
     public int MaxConsecutiveGapsWeight { get; set; } = 100;

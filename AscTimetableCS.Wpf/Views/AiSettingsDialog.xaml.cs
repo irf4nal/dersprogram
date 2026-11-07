@@ -17,48 +17,32 @@ public partial class AiSettingsDialog : Window
         _aiService = aiService;
 
         ChkEnableAi.IsChecked = _aiService.IsAiEnabled;
-        TxtApiKey.Text = _aiService.ApiKey ?? "";
-    }
-
-    private void BtnClearKey_Click(object sender, RoutedEventArgs e)
-    {
-        TxtApiKey.Text = "";
-        TxtTestStatus.Text = "Anahtar temizlendi.";
-        TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
     }
 
     private async void BtnTestConnection_Click(object sender, RoutedEventArgs e)
     {
-        string key = TxtApiKey.Text.Trim();
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            TxtTestStatus.Text = "Lütfen önce bir API anahtarı girin.";
-            TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38));
-            return;
-        }
-
         BtnTestConnection.IsEnabled = false;
-        TxtTestStatus.Text = "⏳ Google Gemini API test ediliyor...";
+        TxtTestStatus.Text = "⏳ Yapay zeka servisi kontrol ediliyor...";
         TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(124, 58, 237));
 
         try
         {
-            var (success, message) = await _aiService.TestConnectionAsync(key);
+            var (success, _) = await _aiService.TestConnectionAsync();
             if (success)
             {
-                TxtTestStatus.Text = $"✓ {message}";
+                TxtTestStatus.Text = "✓ Yapay Zeka Asistanı Aktif ve Bağlantı Başarılı.";
                 TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(22, 101, 52));
             }
             else
             {
-                TxtTestStatus.Text = $"✗ {message}";
-                TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+                TxtTestStatus.Text = "⚠️ İnternet Bağlantısı Yok (Yerel Motor Devrede).";
+                TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(194, 65, 12));
             }
         }
-        catch (Exception ex)
+        catch
         {
-            TxtTestStatus.Text = $"✗ Hata: {ex.Message}";
-            TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+            TxtTestStatus.Text = "⚠️ İnternet Bağlantısı Yok (Yerel Motor Devrede).";
+            TxtTestStatus.Foreground = new SolidColorBrush(Color.FromRgb(194, 65, 12));
         }
         finally
         {
@@ -68,16 +52,13 @@ public partial class AiSettingsDialog : Window
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
-        bool isEnabled = ChkEnableAi.IsChecked == true;
-        string key = TxtApiKey.Text.Trim();
-
+        bool isEnabled = ChkEnableAi?.IsChecked == true;
         _aiService.IsAiEnabled = isEnabled;
-        _aiService.SetApiKey(key);
 
         // appsettings.json dosyasına kaydet
-        SaveKeyToAppSettings(key, isEnabled);
+        SaveKeyToAppSettings(_aiService.ApiKey ?? "", isEnabled);
 
-        ModernMessageBox.ShowSuccess("Yapay zeka ayarları başarıyla kaydedildi.", "Ayarlar Kaydedildi", this);
+        ModernMessageBox.ShowSuccess("Yapay zeka asistanı ayarları başarıyla güncellendi.", "Ayarlar Kaydedildi", this);
         DialogResult = true;
         Close();
     }

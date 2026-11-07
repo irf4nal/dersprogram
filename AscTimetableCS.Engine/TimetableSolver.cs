@@ -897,10 +897,27 @@ public class TimetableSolver
         {
             if (t.PreferredFreeDay >= 0 && t.PreferredFreeDay < nDays)
             {
-                for (int h = 0; h < nHours; h++)
+                int weight = t.HasCustomConstraints ? t.CustomFreeDayWeight : data.Constraints.FreeDayWeight;
+                if (weight <= 0) continue;
+
+                if (weight >= 100)
                 {
-                    var list = teacherOccupancy[(t.Id, t.PreferredFreeDay, h)];
-                    foreach (var v in list) model.Add(v == 0);
+                    // %100 Kesin Zorunlu (Tavizsiz Hard Constraint)
+                    for (int h = 0; h < nHours; h++)
+                    {
+                        var list = teacherOccupancy[(t.Id, t.PreferredFreeDay, h)];
+                        foreach (var v in list) model.Add(v == 0);
+                    }
+                }
+                else
+                {
+                    // %90 Yüksek Öncelikli veya %70 Esnek (Soft Constraint)
+                    int penalty = weight >= 90 ? 50000 : 15000;
+                    for (int h = 0; h < nHours; h++)
+                    {
+                        var list = teacherOccupancy[(t.Id, t.PreferredFreeDay, h)];
+                        foreach (var v in list) penalties.Add(v * penalty);
+                    }
                 }
             }
         }
@@ -1119,7 +1136,8 @@ public class TimetableSolver
                 // Kullanıcı "Mümkün Olan X Gün" seçmişse, öğretmene özel kısıt girilmişse veya %100 ağırlıktaysa,
                 // haftalık gün sınırını (boş günü) KESİN (HARD) kısıt olarak uygula!
                 bool canFitPhysically = totalTeacherHours <= maxPhysicalCapacityInAllowedDays;
-                bool isUserExplicitFreeDay = t.FlexibleFreeDaysCount > 0 || (t.HasCustomConstraints && t.CustomEnforceMaxDaysPerWeek);
+                int freeDayWeight = t.HasCustomConstraints ? t.CustomFreeDayWeight : data.Constraints.FreeDayWeight;
+                bool isUserExplicitFreeDay = (t.FlexibleFreeDaysCount > 0 || (t.HasCustomConstraints && t.CustomEnforceMaxDaysPerWeek)) && freeDayWeight >= 100;
                 bool enforceStrict = canFitPhysically && (isUserExplicitFreeDay || (enforceMaxDays && minDailyWeight >= 100));
 
                 if (enforceStrict)

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using AscTimetableCS.Core.Models;
 
@@ -51,6 +52,33 @@ public partial class TeachersDialog : Window
             CmbTeacherFreeDay.SelectedItem = _currentTeacher.PreferredFreeDayName;
             BuildAvailabilityGrid();
         }
+    }
+
+    private void LstTeachers_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (LstTeachers.SelectedItem is not Teacher teacher || _data == null)
+            return;
+
+        var dialog = new TeacherScheduleDialog(_data, teacher)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
+    private void BtnOpenSchedule_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentTeacher == null || _data == null)
+        {
+            MessageBox.Show("Lütfen önce listeden bir öğretmen seçin.", "Öğretmen Seçilmedi", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new TeacherScheduleDialog(_data, _currentTeacher)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
     }
 
     private void CmbTeacherFreeDay_SelectionChanged(object sender, SelectionChangedEventArgs e)

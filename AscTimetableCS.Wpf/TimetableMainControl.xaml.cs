@@ -469,6 +469,29 @@ public partial class TimetableMainControl : UserControl
         UpdateAssignedLessonsPanel();
     }
 
+    private void LstEntities_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_isClassView || LstEntities?.SelectedItem == null)
+            return;
+
+        var selectedName = LstEntities.SelectedItem as string;
+        if (string.IsNullOrEmpty(selectedName))
+            return;
+
+        var teacher = _data?.Teachers?.FirstOrDefault(t => t.Name == selectedName);
+        if (teacher == null)
+            return;
+
+        var parentWindow = Window.GetWindow(this);
+        var dialog = new Views.TeacherScheduleDialog(_data, teacher);
+        if (parentWindow != null)
+            dialog.Owner = parentWindow;
+        dialog.ShowDialog();
+
+        RenderTimetable();
+        SaveCurrentProject(showNotification: false);
+    }
+
     private int GetDisplayedDaysCount()
     {
         int count = _data.Constraints.DaysPerWeek;
@@ -768,6 +791,26 @@ public partial class TimetableMainControl : UserControl
                     var miSwap = new MenuItem { Header = "🔄 Manuel Taşı / Takas Et..." };
                     miSwap.Click += (s, e) => OpenManualSwapDialog(currentCell);
                     contextMenu.Items.Add(miSwap);
+
+                    if (!string.IsNullOrEmpty(currentCell?.TeacherName))
+                    {
+                        var miTeacherSchedule = new MenuItem { Header = $"👨‍🏫 {currentCell.TeacherName} Detaylı Programı..." };
+                        miTeacherSchedule.Click += (s, ev) =>
+                        {
+                            var teacher = _data?.Teachers?.FirstOrDefault(t => t.Name == currentCell.TeacherName);
+                            if (teacher == null) return;
+
+                            var parentWindow = Window.GetWindow(this);
+                            var dialog = new Views.TeacherScheduleDialog(_data, teacher);
+                            if (parentWindow != null)
+                                dialog.Owner = parentWindow;
+                            dialog.ShowDialog();
+
+                            RenderTimetable();
+                            SaveCurrentProject(showNotification: false);
+                        };
+                        contextMenu.Items.Add(miTeacherSchedule);
+                    }
 
                     cellBorder.ContextMenu = contextMenu;
 

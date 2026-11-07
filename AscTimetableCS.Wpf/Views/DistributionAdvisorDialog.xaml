@@ -125,7 +125,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="✨" FontSize="16" Margin="0,0,6,0"/>
-                                <TextBlock Text="DagitPro AI (Gemini Flash) Dağıtım Danışmanı:" FontWeight="Bold" FontSize="14" Foreground="#6B21A8"/>
+                                <TextBlock Text="DagitPro Yapay Zeka Dağıtım Danışmanı:" FontWeight="Bold" FontSize="14" Foreground="#6B21A8"/>
                             </StackPanel>
                             <Button Grid.Column="1" x:Name="BtnAskGeminiAi" Content="✨ Yapay Zekadan Tavsiye Al" 
                                     Background="#7C3AED" Foreground="White" FontWeight="SemiBold" FontSize="12" Padding="12,6" Cursor="Hand" BorderThickness="0"

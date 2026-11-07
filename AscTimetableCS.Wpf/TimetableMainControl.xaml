@@ -366,7 +366,7 @@
                     </Border>
 
                     <!-- Liste -->
-                    <ListBox Grid.Row="3" x:Name="LstEntities" SelectionChanged="LstEntities_SelectionChanged" BorderThickness="0" Background="Transparent"
+                    <ListBox Grid.Row="3" x:Name="LstEntities" SelectionChanged="LstEntities_SelectionChanged" MouseDoubleClick="LstEntities_MouseDoubleClick" BorderThickness="0" Background="Transparent"
                              ScrollViewer.CanContentScroll="True"
                              VirtualizingStackPanel.IsVirtualizing="True"
                              VirtualizingStackPanel.VirtualizationMode="Recycling"

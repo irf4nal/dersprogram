@@ -261,6 +261,16 @@ public class Teacher : INotifyPropertyChanged
         set { if (_customMinDailyLessonsWeight != value) { _customMinDailyLessonsWeight = value; OnPropertyChanged(); } }
     }
 
+    private int _customFreeDayWeight = 100;
+    /// <summary>
+    /// Öğretmene özel boş gün (izin günü) öncelik ağırlığı (100: %100 Kesin Zorunlu, 90: %90 Yüksek Öncelikli, 70: %70 Esnek Tercih, 0: Kapalı)
+    /// </summary>
+    public int CustomFreeDayWeight
+    {
+        get => _customFreeDayWeight;
+        set { if (_customFreeDayWeight != value) { _customFreeDayWeight = value; OnPropertyChanged(); } }
+    }
+
     private bool _customEnforceMaxDaysPerWeek = true;
     /// <summary>
     /// Öğretmene özel haftalık maksimum gün sayısı / dersleri belirli günlere toplama kuralı
