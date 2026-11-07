@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using AscTimetableCS.Core.Models;
 
@@ -188,6 +189,33 @@ public partial class ClassesDialog : Window
             ApplyColorToUI(_currentClass.ColorHex);
             BuildColorPalette();
         }
+    }
+
+    private void LstClasses_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (LstClasses.SelectedItem is not SchoolClass schoolClass || _data == null)
+            return;
+
+        var dialog = new ClassScheduleDialog(_data, schoolClass)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
+    private void BtnOpenSchedule_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentClass == null || _data == null)
+        {
+            MessageBox.Show("Lütfen önce listeden bir sınıf seçin.", "Sınıf Seçilmedi", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new ClassScheduleDialog(_data, _currentClass)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
     }
 
     private void CmbGradeLevel_SelectionChanged(object sender, SelectionChangedEventArgs e)

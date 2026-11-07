@@ -98,7 +98,7 @@
                     <TextBlock Text="Okuldaki tüm sınıflar ve saatleri" FontSize="11" Foreground="#64748B"/>
                 </StackPanel>
 
-                <ListBox Grid.Row="1" x:Name="LstClasses" SelectionChanged="LstClasses_SelectionChanged" BorderThickness="0" Margin="0,0,0,10" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox Grid.Row="1" x:Name="LstClasses" SelectionChanged="LstClasses_SelectionChanged" MouseDoubleClick="LstClasses_MouseDoubleClick" BorderThickness="0" Margin="0,0,0,10" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Border Padding="10,8" Background="#F8FAFC" CornerRadius="8" Margin="0,2" BorderBrush="#E2E8F0" BorderThickness="1">
@@ -265,8 +265,11 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- ALT BUTON -->
-                    <Button Content="Tamam ve Kapat" Style="{StaticResource ModernBtn}" HorizontalAlignment="Right" Click="BtnClose_Click" Padding="18,8"/>
+                    <!-- ALT BUTONLAR -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                        <Button Content="📅 Haftalık Ders Programı" Style="{StaticResource ModernBtn}" Background="#0284C7" Margin="0,0,8,0" Click="BtnOpenSchedule_Click" Padding="14,8" ToolTip="Seçili sınıfın haftalık ders çizelgesini, kilitlerini ve boşluklarını yönet"/>
+                        <Button Content="Tamam ve Kapat" Style="{StaticResource ModernBtn}" Click="BtnClose_Click" Padding="18,8"/>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </Border>

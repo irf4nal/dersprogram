@@ -275,48 +275,88 @@ public partial class TeacherScheduleDialog : Window
             return;
         }
 
-        int movedCount = 0;
         int totalDays = _data.Constraints?.DaysPerWeek ?? 5;
-        int totalHours = _data.Constraints?.HoursPerDay ?? 7;
+        bool hasAnyGap = false;
 
+        // 1. Önce programda gerçekten iç pencere (boşluk) var mı kontrol et
         for (int d = 0; d < totalDays; d++)
         {
-            var dayCells = _data.Solution
+            var dayLessons = _data.Solution
                 .Where(c => c.TeacherId == _teacher.Id && c.Day == d)
-                .OrderBy(c => c.Hour)
                 .ToList();
 
-            if (dayCells.Count <= 1) continue;
+            if (dayLessons.Count < 2) continue;
 
-            for (int i = 0; i < dayCells.Count; i++)
+            int minHour = dayLessons.Min(c => c.Hour);
+            int maxHour = dayLessons.Max(c => c.Hour);
+            var occupiedHours = dayLessons.Select(c => c.Hour).ToHashSet();
+
+            for (int h = minHour + 1; h < maxHour; h++)
             {
-                var cell = dayCells[i];
-                if (cell.IsLocked) continue;
-
-                int targetHour = i;
-                if (cell.Hour == targetHour) continue;
-
-                // Hedef saatte sınıfın başka dersi var mı?
-                bool classBusy = _data.Solution.Any(c => c.ClassId == cell.ClassId && c.Day == d && c.Hour == targetHour && c != cell);
-                if (classBusy) continue;
-
-                // Hedef saatte öğretmenin başka dersi var mı?
-                bool teacherBusy = _data.Solution.Any(c => c.TeacherId == _teacher.Id && c.Day == d && c.Hour == targetHour && c != cell);
-                if (teacherBusy) continue;
-
-                cell.Hour = targetHour;
-                movedCount++;
+                if (!occupiedHours.Contains(h))
+                {
+                    hasAnyGap = true;
+                    break;
+                }
             }
+            if (hasAnyGap) break;
+        }
+
+        if (!hasAnyGap)
+        {
+            ModernMessageBox.ShowSuccess("Öğretmenin haftalık programında kapatılacak boş ders (pencere) bulunmuyor. Dersler zaten aralıksız yerleşmiş durumda.", "Boşluk Yok", this);
+            return;
+        }
+
+        // 2. Boşlukları kapatmayı dene
+        int movedCount = 0;
+        for (int d = 0; d < totalDays; d++)
+        {
+            bool movedInDay;
+            int maxIterations = 20;
+            do
+            {
+                movedInDay = false;
+                var dayLessons = _data.Solution
+                    .Where(c => c.TeacherId == _teacher.Id && c.Day == d)
+                    .ToList();
+
+                if (dayLessons.Count < 2) break;
+
+                int minHour = dayLessons.Min(c => c.Hour);
+                int maxHour = dayLessons.Max(c => c.Hour);
+                var occupiedHours = dayLessons.Select(c => c.Hour).ToHashSet();
+
+                for (int emptyHour = minHour + 1; emptyHour < maxHour; emptyHour++)
+                {
+                    if (occupiedHours.Contains(emptyHour)) continue;
+
+                    // Bu boş saatten sonraki, kilitli olmayan ve o saatte sınıfı müsait olan en yakın dersi bul
+                    var candCell = dayLessons
+                        .Where(c => c.Hour > emptyHour && !c.IsLocked)
+                        .OrderBy(c => c.Hour)
+                        .FirstOrDefault(c => !_data.Solution.Any(s => s != c && s.ClassId == c.ClassId && s.Day == d && s.Hour == emptyHour));
+
+                    if (candCell != null)
+                    {
+                        candCell.Hour = emptyHour;
+                        movedCount++;
+                        movedInDay = true;
+                        break; // Döngüyü tekrar başlatarak güncellenmiş saatlerle devam et
+                    }
+                }
+            } while (movedInDay && --maxIterations > 0);
         }
 
         BuildScheduleGrid();
+
         if (movedCount > 0)
         {
-            ModernMessageBox.ShowSuccess($"{movedCount} ders saati öne çekilerek boşluklar başarıyla kapatıldı.", "Boşluklar Sıkılaştırıldı", this);
+            ModernMessageBox.ShowSuccess($"{movedCount} ders saati öne kaydırılarak boşluklar başarıyla kapatıldı.", "Boşluklar Kapatıldı", this);
         }
         else
         {
-            ModernMessageBox.ShowWarning("Kapatılabilecek uygun boşluk bulunamadı veya dersler kilitli.", "Bilgi", this);
+            ModernMessageBox.ShowWarning("Programda boşluklar tespit edildi ancak ilgili saatlerde sınıfların başka öğretmenlerle dersleri çakıştığı veya dersler kilitli olduğu için kaydırma yapılamadı.", "Boşluklar Kapatılamadı", this);
         }
     }
 

@@ -471,25 +471,43 @@ public partial class TimetableMainControl : UserControl
 
     private void LstEntities_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (_isClassView || LstEntities?.SelectedItem == null)
+        if (LstEntities?.SelectedItem == null)
             return;
 
         var selectedName = LstEntities.SelectedItem as string;
         if (string.IsNullOrEmpty(selectedName))
             return;
 
-        var teacher = _data?.Teachers?.FirstOrDefault(t => t.Name == selectedName);
-        if (teacher == null)
-            return;
-
         var parentWindow = Window.GetWindow(this);
-        var dialog = new Views.TeacherScheduleDialog(_data, teacher);
-        if (parentWindow != null)
-            dialog.Owner = parentWindow;
-        dialog.ShowDialog();
 
-        RenderTimetable();
-        SaveCurrentProject(showNotification: false);
+        if (_isClassView)
+        {
+            var schoolClass = _data?.Classes?.FirstOrDefault(c => c.Name == selectedName);
+            if (schoolClass == null)
+                return;
+
+            var dialog = new Views.ClassScheduleDialog(_data, schoolClass);
+            if (parentWindow != null)
+                dialog.Owner = parentWindow;
+            dialog.ShowDialog();
+
+            RenderTimetable();
+            SaveCurrentProject(showNotification: false);
+        }
+        else
+        {
+            var teacher = _data?.Teachers?.FirstOrDefault(t => t.Name == selectedName);
+            if (teacher == null)
+                return;
+
+            var dialog = new Views.TeacherScheduleDialog(_data, teacher);
+            if (parentWindow != null)
+                dialog.Owner = parentWindow;
+            dialog.ShowDialog();
+
+            RenderTimetable();
+            SaveCurrentProject(showNotification: false);
+        }
     }
 
     private int GetDisplayedDaysCount()
@@ -810,6 +828,26 @@ public partial class TimetableMainControl : UserControl
                             SaveCurrentProject(showNotification: false);
                         };
                         contextMenu.Items.Add(miTeacherSchedule);
+                    }
+
+                    if (!string.IsNullOrEmpty(currentCell?.ClassName))
+                    {
+                        var miClassSchedule = new MenuItem { Header = $"🏫 {currentCell.ClassName} Sınıf Programı..." };
+                        miClassSchedule.Click += (s, ev) =>
+                        {
+                            var schoolClass = _data?.Classes?.FirstOrDefault(c => c.Name == currentCell.ClassName);
+                            if (schoolClass == null) return;
+
+                            var parentWindow = Window.GetWindow(this);
+                            var dialog = new Views.ClassScheduleDialog(_data, schoolClass);
+                            if (parentWindow != null)
+                                dialog.Owner = parentWindow;
+                            dialog.ShowDialog();
+
+                            RenderTimetable();
+                            SaveCurrentProject(showNotification: false);
+                        };
+                        contextMenu.Items.Add(miClassSchedule);
                     }
 
                     cellBorder.ContextMenu = contextMenu;
