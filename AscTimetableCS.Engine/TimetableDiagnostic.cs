@@ -77,7 +77,7 @@ public class DiagnosticReport
 
 public static class TimetableDiagnosticAnalyzer
 {
-    public static DiagnosticReport Analyze(TimetableData data, TimetableSolver? solver = null)
+    public static DiagnosticReport Analyze(TimetableData data, TimetableSolver? solver = null, CancellationToken cancellationToken = default)
     {
         var report = new DiagnosticReport();
         int nDays = data.Constraints.DaysPerWeek;
@@ -222,10 +222,10 @@ public static class TimetableDiagnosticAnalyzer
         }
 
         // 5. İLERİ DÜZEY TEST: KURAL GEVŞETME SİMÜLASYONU (Constraint Relaxation)
-        if (solver != null && report.Issues.Count == 0)
+        if (solver != null && report.Issues.Count == 0 && !cancellationToken.IsCancellationRequested)
         {
             // Eğer doğrudan matematiksel aşım yoksa, arka planda tek tek kural simülasyonu yap
-            RunRelaxationSimulation(data, solver, report);
+            RunRelaxationSimulation(data, solver, report, cancellationToken);
         }
 
         // Rapor Metnini Oluştur
@@ -243,18 +243,95 @@ public static class TimetableDiagnosticAnalyzer
         return true;
     }
 
-    private static void RunRelaxationSimulation(TimetableData data, TimetableSolver solver, DiagnosticReport report)
+    private static void RunRelaxationSimulation(TimetableData data, TimetableSolver solver, DiagnosticReport report, CancellationToken cancellationToken = default)
     {
         try
         {
-            // 1. Simülasyon: İlk ve Son Saate Yayma (Geniş Gün) Kuralı Esnetilirse
+            if (cancellationToken.IsCancellationRequested) return;
+
+            // 1. Simülasyon: Öğretmen Boş Gün Tercihleri Tek Tek Esnetilirse (Öncelikli Darboğaz Kontrolü)
+            for (int i = 0; i < data.Teachers.Count; i++)
+            {
+                if (cancellationToken.IsCancellationRequested) return;
+                var teacher = data.Teachers[i];
+                if (teacher.PreferredFreeDay < 0 && teacher.FlexibleFreeDaysCount <= 0) continue;
+
+                var clone = CloneData(data);
+                clone.Constraints.SolverTimeoutSeconds = 4;
+                clone.Teachers[i].PreferredFreeDay = -1;
+                clone.Teachers[i].FlexibleFreeDaysCount = 0;
+                var res = solver.Solve(clone, enableDiagnostic: false, cancellationToken: cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return;
+                if (res.Success)
+                {
+                    string freeDayDesc = teacher.PreferredFreeDay >= 0 ? $"{teacher.PreferredFreeDayName} Boş Günü" : "Esnek Boş Gün";
+                    report.KeyBottleneck = $"{teacher.Name} öğretmeninin {freeDayDesc} tercihi";
+                    report.Guidance = new AdvisorGuidance
+                    {
+                        Title = $"Kritik Düğüm Noktası: {teacher.Name} ({freeDayDesc})",
+                        ConflictReason = $"Yalnızca {teacher.Name} öğretmeninin {freeDayDesc} tercihi kaldırıldığında programın derhal çözüldüğü ve sıfır çakışmayla dağıtıldığı tespit edildi. Bu öğretmenin haftalık ders yükü veya branşındaki diğer sınıflarla olan bağı mevcut boş günle çelişmektedir.",
+                        Recommendation = $"Öğretmen kısıtlamalarında {teacher.Name} öğretmeninin boş gününü başka bir günle değiştirin veya 'Yok' yapın.",
+                        ActionType = AdvisorActionType.ChangeTeacherFreeDay,
+                        TargetTeacherName = teacher.Name,
+                        ActionButtonText = $"🪄 {teacher.Name} Boş Gününü Kaldır ve Dağıt"
+                    };
+                    report.Issues.Add(new DiagnosticIssue
+                    {
+                        Severity = "HATA",
+                        Title = report.Guidance.Title,
+                        Description = report.Guidance.ConflictReason,
+                        Recommendation = report.Guidance.Recommendation
+                    });
+                    return;
+                }
+            }
+
+            // 2. Simülasyon: Ardışık Boşluk Sınırı (Peş Peşe Boşluk) Esnetilirse (Yalnızca mevcut kural 2 saatten sıkıysa veya öncelik > %80 ise)
+            if (cancellationToken.IsCancellationRequested) return;
+            int curGaps = data.Constraints.MaxConsecutiveGaps;
+            int curGapWeight = data.Constraints.MaxConsecutiveGapsWeight;
+            if (curGaps < 2 || curGapWeight > 80)
+            {
+                var clone = CloneData(data);
+                clone.Constraints.SolverTimeoutSeconds = 4;
+                clone.Constraints.MaxConsecutiveGaps = 2;
+                clone.Constraints.MaxConsecutiveGapsWeight = 80;
+                var res = solver.Solve(clone, enableDiagnostic: false, cancellationToken: cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return;
+                if (res.Success)
+                {
+                    string weightStr = curGapWeight >= 100 ? "%100 (Zorunlu)" : $"%{curGapWeight}";
+                    report.KeyBottleneck = "Ardışık Boşluk Sınırı (Peş Peşe Boşluk Kısıtı)";
+                    report.Guidance = new AdvisorGuidance
+                    {
+                        Title = $"Ardışık Boşluk Sınırı ({weightStr}) Darboğazı",
+                        ConflictReason = $"Öğretmenler için belirlenen 'En fazla {curGaps} saat peş peşe boşluk' kuralı ({weightStr}) mevcut haftalık ders yükü ve kadroyla birlikte dağıtımı zorlaştırmaktadır.",
+                        Recommendation = "Genel kurallarda 'Ardışık Boşluk Sınırı' kuralını 'En fazla 2 saat' yapıp önceliğini '%80' seviyesine getirirseniz dağıtım başarıyla yapılacaktır.",
+                        ActionType = AdvisorActionType.RelaxConsecutiveGaps,
+                        RecommendedValue = 2,
+                        ActionButtonText = "🪄 Boşluk Sınırını 2 Saat / %80 Yap ve Dağıt"
+                    };
+                    report.Issues.Add(new DiagnosticIssue
+                    {
+                        Severity = "UYARI",
+                        Title = report.Guidance.Title,
+                        Description = report.Guidance.ConflictReason,
+                        Recommendation = report.Guidance.Recommendation
+                    });
+                    return;
+                }
+            }
+
+            // 3. Simülasyon: İlk ve Son Saate Yayma (Geniş Gün) Kuralı Esnetilirse
+            if (cancellationToken.IsCancellationRequested) return;
             bool hasFullDaySpread = data.Constraints.KeepTeachersAtSchoolFullDay || data.Teachers.Any(t => t.KeepAtSchoolFullDay);
             if (hasFullDaySpread && data.Constraints.SpreadFullDayWeight >= 80)
             {
                 var clone = CloneData(data);
-                clone.Constraints.SolverTimeoutSeconds = 6;
+                clone.Constraints.SolverTimeoutSeconds = 4;
                 clone.Constraints.SpreadFullDayWeight = 50;
-                var res = solver.Solve(clone, enableDiagnostic: false);
+                var res = solver.Solve(clone, enableDiagnostic: false, cancellationToken: cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return;
                 if (res.Success)
                 {
                     report.KeyBottleneck = "İlk ve Son Saate Yayma (Geniş Gün) Kuralı";
@@ -278,78 +355,15 @@ public static class TimetableDiagnosticAnalyzer
                 }
             }
 
-            // 2. Simülasyon: Ardışık Boşluk Sınırı (Peş Peşe Boşluk) Esnetilirse
-            if (data.Constraints.MaxConsecutiveGaps <= 2 || data.Constraints.MaxConsecutiveGapsWeight == 100)
-            {
-                var clone = CloneData(data);
-                clone.Constraints.SolverTimeoutSeconds = 6;
-                clone.Constraints.MaxConsecutiveGaps = 2;
-                clone.Constraints.MaxConsecutiveGapsWeight = 80;
-                var res = solver.Solve(clone, enableDiagnostic: false);
-                if (res.Success)
-                {
-                    report.KeyBottleneck = "Ardışık Boşluk Sınırı (Peş Peşe Boşluk Kısıtı)";
-                    report.Guidance = new AdvisorGuidance
-                    {
-                        Title = "Ardışık Boşluk Sınırı (%100 Sert Kural) Kilitlenmesi",
-                        ConflictReason = "Öğretmenler için belirlenen 'En fazla 1 saat peş peşe boşluk' kuralı (%100 Zorunlu) mevcut haftalık ders yükü ve kadroyla aynı anda sağlanamamaktadır.",
-                        Recommendation = "Genel kurallarda 'Ardışık Boşluk Sınırı' kuralını 'En fazla 2 saat' yapıp uygulanabilirlik oranını '%80 Yüksek Öncelik' seviyesine getirirseniz dağıtım başarıyla yapılacaktır.",
-                        ActionType = AdvisorActionType.RelaxConsecutiveGaps,
-                        RecommendedValue = 2,
-                        ActionButtonText = "🪄 Boşluk Sınırını 2 Saat / %80 Yap ve Dağıt"
-                    };
-                    report.Issues.Add(new DiagnosticIssue
-                    {
-                        Severity = "UYARI",
-                        Title = report.Guidance.Title,
-                        Description = report.Guidance.ConflictReason,
-                        Recommendation = report.Guidance.Recommendation
-                    });
-                    return;
-                }
-            }
-
-            // 3. Simülasyon: Öğretmen Boş Gün Tercihleri Tek Tek Esnetilirse
-            for (int i = 0; i < data.Teachers.Count; i++)
-            {
-                var teacher = data.Teachers[i];
-                if (teacher.PreferredFreeDay < 0 && teacher.FlexibleFreeDaysCount <= 0) continue;
-
-                var clone = CloneData(data);
-                clone.Constraints.SolverTimeoutSeconds = 6;
-                clone.Teachers[i].PreferredFreeDay = -1;
-                clone.Teachers[i].FlexibleFreeDaysCount = 0;
-                var res = solver.Solve(clone, enableDiagnostic: false);
-                if (res.Success)
-                {
-                    report.KeyBottleneck = $"{teacher.Name} öğretmeninin {teacher.PreferredFreeDayName} boş gün tercihi";
-                    report.Guidance = new AdvisorGuidance
-                    {
-                        Title = $"Kritik Düğüm Noktası: {teacher.Name} ({teacher.PreferredFreeDayName} Boş Günü)",
-                        ConflictReason = $"Yalnızca {teacher.Name} öğretmeninin {teacher.PreferredFreeDayName} boş gün tercihi kaldırıldığında programın anında çözüldüğü ve sıfır çakışmayla dağıtıldığı tespit edildi. Bu öğretmenin ders yükü veya branşındaki diğer sınıflarla olan bağı dağıtımı kilitlemektedir.",
-                        Recommendation = $"Öğretmen kısıtlamalarında {teacher.Name} öğretmeninin boş gününü başka bir günle değiştirin veya 'Yok' yapın.",
-                        ActionType = AdvisorActionType.ChangeTeacherFreeDay,
-                        TargetTeacherName = teacher.Name,
-                        ActionButtonText = $"🪄 {teacher.Name} Boş Gününü Kaldır ve Dağıt"
-                    };
-                    report.Issues.Add(new DiagnosticIssue
-                    {
-                        Severity = "HATA",
-                        Title = report.Guidance.Title,
-                        Description = report.Guidance.ConflictReason,
-                        Recommendation = report.Guidance.Recommendation
-                    });
-                    return;
-                }
-            }
-
             // 4. Simülasyon: Sınıfların Günlük Ders Dağılım Dengesi Esnetilirse
+            if (cancellationToken.IsCancellationRequested) return;
             if (data.Constraints.EnforceClassDailyBalance && data.Constraints.ClassDailyBalanceWeight == 100)
             {
                 var clone = CloneData(data);
-                clone.Constraints.SolverTimeoutSeconds = 6;
+                clone.Constraints.SolverTimeoutSeconds = 4;
                 clone.Constraints.ClassDailyBalanceWeight = 80;
-                var res = solver.Solve(clone, enableDiagnostic: false);
+                var res = solver.Solve(clone, enableDiagnostic: false, cancellationToken: cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return;
                 if (res.Success)
                 {
                     report.KeyBottleneck = "Sınıf Günlük Ders Dengesi";
@@ -373,14 +387,48 @@ public static class TimetableDiagnosticAnalyzer
                 }
             }
 
+            // 4.1. Simülasyon: Esnek Boş Gün Talepleri (FlexibleFreeDays) Toplu Olarak Esnetilirse
+            if (cancellationToken.IsCancellationRequested) return;
+            var flexibleTeachers = data.Teachers.Where(t => t.FlexibleFreeDaysCount > 0).ToList();
+            if (flexibleTeachers.Count > 1)
+            {
+                var clone = CloneData(data);
+                clone.Constraints.SolverTimeoutSeconds = 8;
+                foreach (var t in clone.Teachers) t.FlexibleFreeDaysCount = 0;
+                var res = solver.Solve(clone, enableDiagnostic: false, cancellationToken: cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return;
+                if (res.Success)
+                {
+                    report.KeyBottleneck = "Esnek Boş Gün Talepleri Yoğunluğu";
+                    report.Guidance = new AdvisorGuidance
+                    {
+                        Title = "Esnek Boş Gün Talepleri Yoğunluğu",
+                        ConflictReason = $"{flexibleTeachers.Count} öğretmenin aynı anda haftada 1 veya daha fazla gün boş talep etmesi ders programını sıkıştırmaktadır.",
+                        Recommendation = "Bazı öğretmenlerin esnek boş gün taleplerini esnettiğinizde veya dağıtım süresini artırdığınızda program başarıyla çözülecektir.",
+                        ActionType = AdvisorActionType.None,
+                        ActionButtonText = "Kısıtlamalar Penceresini Aç"
+                    };
+                    report.Issues.Add(new DiagnosticIssue
+                    {
+                        Severity = "UYARI",
+                        Title = report.Guidance.Title,
+                        Description = report.Guidance.ConflictReason,
+                        Recommendation = report.Guidance.Recommendation
+                    });
+                    return;
+                }
+            }
+
             // 5. Simülasyon: Kapalı saatler (UnavailableSlots) gevşetilirse
+            if (cancellationToken.IsCancellationRequested) return;
             var hasUnavailableSlots = data.Teachers.Any(t => t.UnavailableSlots.Count > 0);
             if (hasUnavailableSlots)
             {
                 var clone = CloneData(data);
-                clone.Constraints.SolverTimeoutSeconds = 6;
+                clone.Constraints.SolverTimeoutSeconds = 8;
                 foreach (var t in clone.Teachers) t.UnavailableSlots.Clear();
-                var res = solver.Solve(clone, enableDiagnostic: false);
+                var res = solver.Solve(clone, enableDiagnostic: false, cancellationToken: cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return;
                 if (res.Success)
                 {
                     report.KeyBottleneck = "Kapatılan Saat Kutucukları (UnavailableSlots)";
@@ -404,12 +452,14 @@ public static class TimetableDiagnosticAnalyzer
             }
 
             // 6. Simülasyon: Sınıf boş saat yasağı
+            if (cancellationToken.IsCancellationRequested) return;
             if (!data.Constraints.AllowClassGaps)
             {
                 var clone = CloneData(data);
-                clone.Constraints.SolverTimeoutSeconds = 6;
+                clone.Constraints.SolverTimeoutSeconds = 4;
                 clone.Constraints.AllowClassGaps = true;
-                var res = solver.Solve(clone, enableDiagnostic: false);
+                var res = solver.Solve(clone, enableDiagnostic: false, cancellationToken: cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return;
                 if (res.Success)
                 {
                     report.Guidance = new AdvisorGuidance

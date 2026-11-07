@@ -115,6 +115,34 @@
                     </StackPanel>
                 </Border>
 
+                <!-- KART 3: GEMINI YAPAY ZEKA CANLI DANIŞMANI -->
+                <Border Background="#F5F3FF" BorderBrush="#DDD6FE" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,14">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="✨" FontSize="16" Margin="0,0,6,0"/>
+                                <TextBlock Text="DagitPro AI (Gemini Flash) Dağıtım Danışmanı:" FontWeight="Bold" FontSize="14" Foreground="#6B21A8"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="BtnAskGeminiAi" Content="✨ Yapay Zekadan Tavsiye Al" 
+                                    Background="#7C3AED" Foreground="White" FontWeight="SemiBold" FontSize="12" Padding="12,6" Cursor="Hand" BorderThickness="0"
+                                    Click="BtnAskGeminiAi_Click">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
+                        <TextBlock x:Name="TxtAiAdvice" Text="Kısıtlamalarınızın neden tıkandığı ve programı nasıl rahatlatabileceğiniz konusunda derin yapay zeka tavsiyesi almak için butona tıklayın." FontSize="12" Foreground="#581C87" TextWrapping="Wrap" LineHeight="18"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- DİĞER DETAYLAR VE RAPOR LİSTESİ -->
                 <Expander Header="📋 Detaylı Çakışma ve Hata Raporunu Görüntüle" FontWeight="SemiBold" Foreground="#475569" Margin="0,4,0,0">
                     <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,8,0,0">
@@ -133,7 +161,12 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0" Content="Kapat" Style="{StaticResource AdvisorSecondaryBtn}" Click="BtnClose_Click"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button Content="Kapat" Style="{StaticResource AdvisorSecondaryBtn}" Click="BtnClose_Click"/>
+                    <Button x:Name="BtnAcceptCurrentSchedule" Content="📋 Mevcut Programı Kabul Et ve Yükle" 
+                            Style="{StaticResource AdvisorPrimaryBtn}" Background="#0284C7" Margin="10,0,0,0"
+                            Click="BtnAcceptCurrentSchedule_Click"/>
+                </StackPanel>
 
                 <WrapPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="BtnOpenConstraints" Content="⚙️ Kısıtlamaları Kendim Düzenleyeceğim" Style="{StaticResource AdvisorSecondaryBtn}" Margin="0,2,10,2" Click="BtnOpenConstraints_Click"/>

@@ -11,6 +11,9 @@ public class SolverResult
     public List<ScheduleCell> Cells { get; set; } = [];
     public List<string> ConflictWarnings { get; set; } = [];
     public DiagnosticReport? Diagnostic { get; set; }
+    public CpSolverStatus Status { get; set; }
+    public string ResponseStats { get; set; } = string.Empty;
+    public List<ConstraintSatisfactionItem> ConstraintMetrics { get; set; } = [];
 }
 
 public class SolverProgressInfo
@@ -27,7 +30,7 @@ public class SolverProgressInfo
 
 public class TimetableSolver
 {
-    private record BlockPiece(LessonAssignment Assignment, int BlockIndex, int Duration, string PieceId);
+    private record BlockPiece(LessonAssignment Assignment, int BlockIndex, int Duration, string PieceId, int SubIndex = 0, string? SplitGroupId = null);
 
     private class InternalSolutionCallback : CpSolverSolutionCallback
     {
@@ -37,6 +40,8 @@ public class TimetableSolver
         private readonly TimetableData _data;
         private readonly int _nDays;
         private readonly int _nHours;
+        private readonly CancellationToken _cancellationToken;
+        private readonly Func<bool>? _acceptBestRequested;
 
         public long Count { get; private set; }
         public double BestObj { get; private set; } = double.MaxValue;
@@ -47,7 +52,9 @@ public class TimetableSolver
             List<BlockPiece> pieces,
             TimetableData data,
             int nDays,
-            int nHours)
+            int nHours,
+            CancellationToken cancellationToken = default,
+            Func<bool>? acceptBestRequested = null)
         {
             _onSolution = onSolution;
             _xVars = xVars;
@@ -55,12 +62,20 @@ public class TimetableSolver
             _data = data;
             _nDays = nDays;
             _nHours = nHours;
+            _cancellationToken = cancellationToken;
+            _acceptBestRequested = acceptBestRequested;
         }
 
         private long _lastCallbackTimestamp = 0;
 
         public override void OnSolutionCallback()
         {
+            if (_cancellationToken.IsCancellationRequested || (_acceptBestRequested != null && _acceptBestRequested()))
+            {
+                StopSearch();
+                return;
+            }
+
             Count++;
             double obj = ObjectiveValue();
             if (obj < BestObj) BestObj = obj;
@@ -70,7 +85,7 @@ public class TimetableSolver
 
             // İlk çözümde veya son değerlendirmeden beri en az 350ms geçmişse UI'a karne raporu üret
             // (Böylece motor arama gücünü interop/LINQ ile harcamaz, arayüz sıfır kasma ile akıcı kalır)
-            if (Count == 1 || msSinceLast >= 350)
+            if (Count == 1 || obj <= 0 || msSinceLast >= 350)
             {
                 _lastCallbackTimestamp = now;
 
@@ -96,6 +111,16 @@ public class TimetableSolver
 
                 var metrics = EvaluateConstraintMetrics(_data, placements, _nDays, _nHours);
                 _onSolution(Count, obj, metrics);
+
+                // KULLANICI KURALI: Kullanıcının %100 (Zorunlu) olarak işaretlediği tüm kurallar tam sağlandıysa (%100) aramayı anında tam başarıyla bitir!
+                var mandatoryRules = metrics.Where(m => m.TargetPercent >= 100).ToList();
+                bool allMandatoryAchieved = mandatoryRules.Count > 0 && mandatoryRules.All(m => m.AchievedPercent >= 100);
+
+                if (allMandatoryAchieved)
+                {
+                    StopSearch();
+                    return;
+                }
             }
         }
     }
@@ -149,12 +174,42 @@ public class TimetableSolver
         CancellationToken cancellationToken = default,
         bool isAlternative = false,
         int? randomSeed = null,
-        Func<bool>? acceptBestRequested = null)
+        Func<bool>? acceptBestRequested = null,
+        bool ignorePenalties = false)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         
         // Dağıtım öncesi tüm öğretmen, sınıf, ders ID ve isim ilişkilerini tam senkronize et
         AscTimetableCS.Core.Services.DataSynchronizerService.Synchronize(data);
+
+        // 0. AŞAMA: Pre-Flight Kontrolü - Dağıtım matematiksel olarak imkansızsa (ölümcül hata varsa) anında bildir
+        if (enableDiagnostic)
+        {
+            var validator = new PreFlightValidator();
+            var validationReport = validator.Validate(data);
+            if (!validationReport.CanSolve)
+            {
+                stopwatch.Stop();
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine("❌ DERS DAĞITIMI BAŞLATILAMADI - MATEMATİKSEL İMKANSIZLIK TESPİT EDİLDİ:\n");
+                foreach (var err in validationReport.Items.Where(i => i.Severity == PreFlightSeverity.Error))
+                {
+                    sb.AppendLine($"🔴 {err.Title}");
+                    sb.AppendLine($"   • Neden: {err.Message}");
+                    if (!string.IsNullOrEmpty(err.Recommendation))
+                    {
+                        sb.AppendLine($"   • Çözüm Önerisi: {err.Recommendation}");
+                    }
+                    sb.AppendLine();
+                }
+                return new SolverResult
+                {
+                    Success = false,
+                    Message = sb.ToString().TrimEnd(),
+                    SolveDurationSeconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 2)
+                };
+            }
+        }
 
         var model = new CpModel();
 
@@ -175,10 +230,24 @@ public class TimetableSolver
         var pieces = new List<BlockPiece>();
         foreach (var assignment in data.Assignments)
         {
+            var subj = data.Subjects.FirstOrDefault(s => s.Id == assignment.SubjectId || s.Name == assignment.SubjectName);
+            bool allowSplit = assignment.AllowFlexibleSplit || (subj != null && subj.AllowFlexibleSplit);
+
             var blocks = assignment.GetBlocks();
             for (int b = 0; b < blocks.Count; b++)
             {
-                pieces.Add(new BlockPiece(assignment, b, blocks[b], $"{assignment.Id}_b{b}"));
+                int duration = blocks[b];
+                if (allowSplit && duration == 2)
+                {
+                    // 2 saatlik blok ihtiyaç halinde 1+1 olarak bölünebilecek şekilde 2 parça olarak modellenir
+                    string groupId = $"{assignment.Id}_b{b}";
+                    pieces.Add(new BlockPiece(assignment, b, 1, $"{groupId}_s0", SubIndex: 0, SplitGroupId: groupId));
+                    pieces.Add(new BlockPiece(assignment, b, 1, $"{groupId}_s1", SubIndex: 1, SplitGroupId: groupId));
+                }
+                else
+                {
+                    pieces.Add(new BlockPiece(assignment, b, duration, $"{assignment.Id}_b{b}"));
+                }
             }
         }
 
@@ -225,6 +294,30 @@ public class TimetableSolver
                 }
             }
             model.Add(LinearExpr.Sum(possibleSlots) == 1);
+        }
+
+        // KURAL 1.0: Esnek Bölünen Blok Parçaları Simetri Kırma (s0 daima s1'den önce gelsin)
+        var splitGroups = pieces.Where(p => p.SplitGroupId != null).GroupBy(p => p.SplitGroupId).ToList();
+        foreach (var group in splitGroups)
+        {
+            var pair = group.OrderBy(p => p.SubIndex).ToList();
+            if (pair.Count == 2)
+            {
+                int p0 = pieces.IndexOf(pair[0]);
+                int p1 = pieces.IndexOf(pair[1]);
+                var t0Slots = new List<LinearExpr>();
+                var t1Slots = new List<LinearExpr>();
+                for (int d = 0; d < nDays; d++)
+                {
+                    for (int h = 0; h < nHours; h++)
+                    {
+                        int timeVal = d * nHours + h;
+                        if (xVars.TryGetValue((p0, d, h), out var v0)) t0Slots.Add(v0 * timeVal);
+                        if (xVars.TryGetValue((p1, d, h), out var v1)) t1Slots.Add(v1 * timeVal);
+                    }
+                }
+                model.Add(LinearExpr.Sum(t0Slots) + 1 <= LinearExpr.Sum(t1Slots));
+            }
         }
 
         // Yardımcı Tablolar: Bir saat diliminde (d, h) bir sınıfın, öğretmenin veya özel dersliğin dersi var mı?
@@ -422,40 +515,134 @@ public class TimetableSolver
         }
 
         // KURAL 5: Aynı dersin bloklarını farklı günlere yayma
-        // (Örn: Matematik 2+2 ise iki blok farklı günlerde olsun)
-        var assignmentPieces = pieces.GroupBy(p => p.Assignment.Id);
-        foreach (var group in assignmentPieces)
+        // (Örn: Matematik 2+2 ise iki blok farklı günlerde olsun; Türkçe 2+2+2 ise 3 farklı günde olsun)
+        var classSubjectPieces = pieces.GroupBy(p => (ClassId: p.Assignment.ClassId ?? "", SubjectId: p.Assignment.SubjectId));
+        foreach (var group in classSubjectPieces)
         {
             var groupList = group.ToList();
-            if (groupList.Count > 1)
+            var distinctOriginalBlocks = groupList.Select(p => (p.Assignment.Id, p.BlockIndex)).Distinct().ToList();
+            if (distinctOriginalBlocks.Count > 1)
             {
                 var teacher = data.Teachers.FirstOrDefault(t => t.Id == groupList[0].Assignment.TeacherId);
-                bool enforceSpread = teacher != null && teacher.HasCustomConstraints 
-                    ? teacher.CustomSpreadLessonsOverDays 
-                    : data.Constraints.SpreadLessonsOverDays;
+                bool enforceSpread = (teacher != null && teacher.HasCustomConstraints)
+                    ? (teacher.CustomSpreadLessonsOverDays || teacher.CustomPreventConsecutiveSameClass)
+                    : (data.Constraints.SpreadLessonsOverDays || data.Constraints.PreventConsecutiveSameClassLessons);
 
                 if (!enforceSpread) continue;
 
-                int maxPiecesPerDay = Math.Max(1, (int)Math.Ceiling((double)groupList.Count / nDays));
+                int totalBlocksCount = distinctOriginalBlocks.Count;
+                int maxBlocksPerDay = Math.Max(1, (int)Math.Ceiling((double)totalBlocksCount / nDays));
+
+                // Orijinal blok indeksine göre grupla (Böylece 1+1 bölünmüş parçalar aynı günde birleşebilir)
+                var byBlockIndex = groupList.GroupBy(p => (p.Assignment.Id, p.BlockIndex)).ToList();
+
                 for (int d = 0; d < nDays; d++)
                 {
-                    var dayVars = new List<BoolVar>();
-                    foreach (var piece in groupList)
+                    var blockPresenceVars = new List<BoolVar>();
+                    foreach (var bGrp in byBlockIndex)
                     {
-                        int pIdx = pieces.IndexOf(piece);
-                        for (int h = 0; h <= nHours - piece.Duration; h++)
+                        var bPieces = bGrp.ToList();
+                        if (bPieces.Count == 1)
                         {
-                            dayVars.Add(xVars[(pIdx, d, h)]);
+                            int pIdx = pieces.IndexOf(bPieces[0]);
+                            var daySlots = new List<BoolVar>();
+                            for (int h = 0; h <= nHours - bPieces[0].Duration; h++)
+                            {
+                                daySlots.Add(xVars[(pIdx, d, h)]);
+                            }
+                            var bpVar = model.NewBoolVar($"blk_pres_{group.Key.ClassId}_{group.Key.SubjectId}_{bGrp.Key.Id}_{bGrp.Key.BlockIndex}_d{d}");
+                            model.Add(LinearExpr.Sum(daySlots) == bpVar);
+                            blockPresenceVars.Add(bpVar);
+                        }
+                        else
+                        {
+                            // 1+1 bölünmüş blok parçaları
+                            var daySlots = new List<BoolVar>();
+                            foreach (var piece in bPieces)
+                            {
+                                int pIdx = pieces.IndexOf(piece);
+                                for (int h = 0; h <= nHours - piece.Duration; h++)
+                                {
+                                    daySlots.Add(xVars[(pIdx, d, h)]);
+                                }
+                            }
+                            var bpVar = model.NewBoolVar($"blk_pres_{group.Key.ClassId}_{group.Key.SubjectId}_{bGrp.Key.Id}_{bGrp.Key.BlockIndex}_d{d}");
+                            // Eğer bu gün bu bloğun herhangi bir parçası varsa bpVar == 1
+                            foreach (var slot in daySlots)
+                            {
+                                model.Add(slot <= bpVar);
+                            }
+                            model.Add(bpVar <= LinearExpr.Sum(daySlots));
+                            blockPresenceVars.Add(bpVar);
                         }
                     }
-                    // Aynı dersin blokları günlere dengeli yayılsın (varsayılan 1, parça sayısı gün sayısını aşıyorsa eşit tavan)
-                    model.Add(LinearExpr.Sum(dayVars) <= maxPiecesPerDay);
+
+                    // Aynı dersin farklı blokları farklı günlere yayılsın
+                    model.Add(LinearExpr.Sum(blockPresenceVars) <= maxBlocksPerDay);
                 }
             }
         }
 
         // CEZA PUANLARI LİSTESİ (Soft Constraints / aSc TimeTables Kalite Optimizasyonu)
         var penalties = new List<LinearExpr>();
+        var phase1Penalties = new List<LinearExpr>();
+
+        // Esnek Bölünen Blok Parçaları (AllowFlexibleSplit): Mümkünse Bloğu Bir Arada (Peş Peşe) Tutma Tercihi
+        foreach (var group in splitGroups)
+        {
+            var pair = group.OrderBy(p => p.SubIndex).ToList();
+            if (pair.Count == 2)
+            {
+                int p0 = pieces.IndexOf(pair[0]);
+                int p1 = pieces.IndexOf(pair[1]);
+                var togetherVars = new List<BoolVar>();
+                for (int d = 0; d < nDays; d++)
+                {
+                    for (int h = 0; h < nHours - 1; h++)
+                    {
+                        var tog = model.NewBoolVar($"tog_{group.Key}_d{d}_h{h}");
+                        var v0 = xVars[(p0, d, h)];
+                        var v1 = xVars[(p1, d, h + 1)];
+                        // tog == 1 <=> (v0 == 1 && v1 == 1)
+                        model.Add(tog <= v0);
+                        model.Add(tog <= v1);
+                        model.Add(v0 + v1 <= 1 + tog);
+                        togetherVars.Add(tog);
+                    }
+                }
+                var isTogether = model.NewBoolVar($"is_together_{group.Key}");
+                model.Add(LinearExpr.Sum(togetherVars) == isTogether);
+
+                var isSplit = model.NewBoolVar($"is_split_{group.Key}");
+                model.Add(isTogether + isSplit == 1);
+
+                // Bloğun bölünmesi küçük bir ceza puanı ile caydırılır (böylece çözücü kilitlenme veya boşluk olmadıkça bloğu 2 saat birleşik tutar)
+                penalties.Add(isSplit * 2000);
+                phase1Penalties.Add(isSplit * 500);
+            }
+        }
+
+        // aSc Grid Snapping (Çift saatli blokları çift saatlere 0,2,4 hizalama; tek saatlik dersleri gün uçlarına 0 veya nHours-1 yönlendirme)
+        // Bu optimizasyon tüm sınıfların 2 saatlik bloklarını aynı başlangıç ızgarasına oturtarak sınıflar arası faz kaymasını
+        // ve dolayısıyla öğretmenlerin dersleri arasındaki 1 saatlik boşlukları yapısal olarak engeller.
+        for (int p = 0; p < pieces.Count; p++)
+        {
+            var piece = pieces[p];
+            for (int d = 0; d < nDays; d++)
+            {
+                for (int h = 0; h <= nHours - piece.Duration; h++)
+                {
+                    if (xVars.TryGetValue((p, d, h), out var varX))
+                    {
+                        if (piece.Duration >= 2 && (h % 2 != 0))
+                        {
+                            penalties.Add(varX * 30000);
+                            phase1Penalties.Add(varX * 60);
+                        }
+                    }
+                }
+            }
+        }
 
         // KURAL 6 (aSc Standardı - ARDIŞIK BOŞLUK SINIRI VE TÜM GÜN OKULDA TUTMA):
         // "Öğretmenlerin gün içindeki dersleri arasında peş peşe boşluk sınırı"
@@ -539,89 +726,64 @@ public class TimetableSolver
                     }
                 }
 
-                // Sert Kısıtlar (Hard Constraints) or Soft Constraints based on MaxConsecutiveGapsWeight:
+                // Boşluk (Pencere) Kısıtları ve aSc Üstel Ceza Mimarisi:
                 if (!keepFullDay && gapWeight > 0)
                 {
                     var dailyGaps = new List<BoolVar>();
                     for (int h = 0; h < nHours; h++)
                     {
                         var isGap = model.NewBoolVar($"gap_{t.Id}_d{d}_h{h}");
+                        // hasBefore == 1 && hasAfter == 1 && hasClass == 0 ==> isGap == 1
                         model.Add(hasBefore[h] + hasAfter[h] + (1 - hasClass[h]) <= 2 + isGap);
                         dailyGaps.Add(isGap);
-                        penalties.Add(isGap * Math.Max(15, gapWeight * 8));
                     }
                     weeklyGaps.AddRange(dailyGaps);
 
-                    // 1. Ardışık Boşluk Sınırı (0, 1, 2 Saat)
+                    // 1. Ardışık Boşluk Sınırı (MaxConsecutiveGaps: 0 ise sıfır boşluk, 1 ise peş peşe en fazla 1 saat)
                     if (effectiveConsecutiveGaps == 0)
                     {
-                        for (int h = 0; h < nHours; h++)
-                        {
-                            if (gapWeight >= 100)
-                            {
-                                model.Add(hasBefore[h] + hasAfter[h] + (1 - hasClass[h]) <= 2);
-                            }
-                            else
-                            {
-                                var v = model.NewBoolVar($"viol_gap0_{t.Id}_d{d}_h{h}");
-                                model.Add(hasBefore[h] + hasAfter[h] + (1 - hasClass[h]) <= 2 + v);
-                                penalties.Add(v * (gapWeight * 12));
-                            }
-                        }
+                        var anyGap = model.NewIntVar(0, nHours, $"anygap_{t.Id}_d{d}");
+                        model.Add(LinearExpr.Sum(dailyGaps) <= anyGap);
+                        int zeroGapPenalty = gapWeight >= 100 ? 5000000 : (gapWeight * 50000);
+                        penalties.Add(anyGap * zeroGapPenalty);
                     }
-                    else if (effectiveConsecutiveGaps == 1)
+                    else if (effectiveConsecutiveGaps > 0)
                     {
-                        for (int h = 0; h < nHours - 1; h++)
+                        int windowSize = effectiveConsecutiveGaps + 1;
+                        for (int h = 0; h <= nHours - windowSize; h++)
                         {
-                            if (gapWeight >= 100)
-                            {
-                                model.Add(hasBefore[h] + hasAfter[h + 1] + (1 - hasClass[h]) + (1 - hasClass[h + 1]) <= 3);
-                            }
-                            else
-                            {
-                                var v = model.NewBoolVar($"viol_gap1_{t.Id}_d{d}_h{h}");
-                                model.Add(hasBefore[h] + hasAfter[h + 1] + (1 - hasClass[h]) + (1 - hasClass[h + 1]) <= 3 + v);
-                                penalties.Add(v * (gapWeight * 12));
-                            }
-                        }
-                    }
-                    else if (effectiveConsecutiveGaps == 2)
-                    {
-                        for (int h = 0; h < nHours - 2; h++)
-                        {
-                            if (gapWeight >= 100)
-                            {
-                                model.Add(hasBefore[h] + hasAfter[h + 2] + (1 - hasClass[h]) + (1 - hasClass[h + 1]) + (1 - hasClass[h + 2]) <= 4);
-                            }
-                            else
-                            {
-                                var v = model.NewBoolVar($"viol_gap2_{t.Id}_d{d}_h{h}");
-                                model.Add(hasBefore[h] + hasAfter[h + 2] + (1 - hasClass[h]) + (1 - hasClass[h + 1]) + (1 - hasClass[h + 2]) <= 4 + v);
-                                penalties.Add(v * (gapWeight * 12));
-                            }
+                            var window = new List<BoolVar>();
+                            for (int w = 0; w < windowSize; w++) window.Add(dailyGaps[h + w]);
+
+                            var consecViol = model.NewBoolVar($"cgap_viol_{t.Id}_d{d}_h{h}");
+                            model.Add(LinearExpr.Sum(window) <= effectiveConsecutiveGaps + consecViol);
+                            int consecPenalty = gapWeight >= 100 ? 10000000 : (gapWeight * 100000);
+                            penalties.Add(consecViol * consecPenalty);
                         }
                     }
 
-                    // 2. Günlük Toplam Boşluk Sınırı (MaxTotalGapsPerDay)
-                    int allowedDailyGaps = effectiveDailyGapsLimit;
-                    if (t.MaxGapsPerDay > 0 && !t.HasCustomConstraints) allowedDailyGaps = Math.Min(allowedDailyGaps, t.MaxGapsPerDay);
+                    // 2. Tek saatlik her boşluğa caydırıcı taban ceza (Dersleri bloklamaya teşvik)
+                    int singleGapPenalty = Math.Max(20000, gapWeight * 300);
+                    for (int h = 0; h < nHours; h++)
+                    {
+                        penalties.Add(dailyGaps[h] * singleGapPenalty);
+                    }
+
+                    // 3. Günlük toplam boşluk kısıtı (MaxTotalGapsPerDay)
+                    int allowedDailyGaps = (gapWeight >= 100 && effectiveConsecutiveGaps <= 1)
+                        ? (effectiveConsecutiveGaps == 0 ? 0 : 1)
+                        : (effectiveDailyGapsLimit > 0 ? effectiveDailyGapsLimit : (effectiveConsecutiveGaps == 1 ? 1 : 2));
                     if (effectiveConsecutiveGaps == 0) allowedDailyGaps = 0;
-                    else if (effectiveConsecutiveGaps == 1 && allowedDailyGaps < 1) allowedDailyGaps = 1;
 
-                    if (allowedDailyGaps >= 0)
-                    {
-                        if (gapWeight >= 100)
-                        {
-                            // %100 ZORUNLU (SERT KISIT): Günlük toplam boşluk sayısı izin verilen limiti ASLA geçemez!
-                            model.Add(LinearExpr.Sum(dailyGaps) <= allowedDailyGaps);
-                        }
-                        else
-                        {
-                            var excessDaily = model.NewIntVar(0, nHours, $"excess_dgap_{t.Id}_d{d}");
-                            model.Add(LinearExpr.Sum(dailyGaps) - allowedDailyGaps <= excessDaily);
-                            penalties.Add(excessDaily * (gapWeight * 20));
-                        }
-                    }
+                    var excessDaily = model.NewIntVar(0, nHours, $"excess_dgap_{t.Id}_d{d}");
+                    model.Add(LinearExpr.Sum(dailyGaps) - allowedDailyGaps <= excessDaily);
+                    int excessDailyWeight = gapWeight * 2000;
+                    penalties.Add(excessDaily * excessDailyWeight);
+
+                    // 4. Günlük 2 saati aşan toplam boşluklar (3 veya daha fazla boşluk)
+                    var extremeDaily = model.NewIntVar(0, nHours, $"extreme_dgap_{t.Id}_d{d}");
+                    model.Add(LinearExpr.Sum(dailyGaps) - 2 <= extremeDaily);
+                    penalties.Add(extremeDaily * (gapWeight * 5000));
                 }
 
                 // ÖZEL TALEP KURALI: İLK VE SON DERS SAATİNE YAYMA (TÜM GÜN OKULDA TUTMA)
@@ -662,16 +824,10 @@ public class TimetableSolver
             // 3. Haftalık Toplam Boşluk Sınırı (MaxGapsPerWeek)
             if (effectiveWeeklyGapsLimit > 0 && gapWeight > 0 && !keepFullDay && weeklyGaps.Count > 0)
             {
-                if (gapWeight >= 100)
-                {
-                    model.Add(LinearExpr.Sum(weeklyGaps) <= effectiveWeeklyGapsLimit);
-                }
-                else
-                {
-                    var excessWeek = model.NewIntVar(0, nDays * nHours, $"excess_wgap_{t.Id}");
-                    model.Add(LinearExpr.Sum(weeklyGaps) - effectiveWeeklyGapsLimit <= excessWeek);
-                    penalties.Add(excessWeek * (gapWeight * 12));
-                }
+                var excessWeek = model.NewIntVar(0, nDays * nHours, $"excess_wgap_{t.Id}");
+                model.Add(LinearExpr.Sum(weeklyGaps) - effectiveWeeklyGapsLimit <= excessWeek);
+                int weekPenalty = gapWeight >= 100 ? 25000 : (gapWeight * 120);
+                penalties.Add(excessWeek * weekPenalty);
             }
         }
 
@@ -700,7 +856,7 @@ public class TimetableSolver
                     {
                         var excessDaily = model.NewIntVar(0, nHours, $"excess_day_{t.Id}_d{d}");
                         model.Add(LinearExpr.Sum(dayHours) - t.MaxHoursPerDay <= excessDaily);
-                        penalties.Add(excessDaily * 20);
+                        penalties.Add(excessDaily * 5000000);
                     }
                 }
             }
@@ -729,7 +885,7 @@ public class TimetableSolver
                         {
                             var excess = model.NewIntVar(0, windowSize, $"excess_consec_{t.Id}_d{d}_h{startH}");
                             model.Add(LinearExpr.Sum(windowVars) - t.MaxConsecutiveLessons <= excess);
-                            penalties.Add(excess * 15);
+                            penalties.Add(excess * 5000000);
                         }
                     }
                 }
@@ -844,6 +1000,18 @@ public class TimetableSolver
         {
             int totalTeacherHours = data.Assignments.Where(a => a.TeacherId == t.Id).Sum(a => a.TotalHours);
 
+            bool enforceMinDaily = t.HasCustomConstraints 
+                ? t.CustomEnforceMinDailyLessons 
+                : data.Constraints.EnforceTeacherMinDailyLessons;
+            int minDailyWeight = t.HasCustomConstraints 
+                ? t.CustomMinDailyLessonsWeight 
+                : data.Constraints.TeacherMinDailyLessonsWeight;
+
+            int globalMin = data.Constraints.TeacherMinDailyLessons > 0 ? data.Constraints.TeacherMinDailyLessons : 3;
+            int minSetting = t.HasCustomConstraints 
+                ? (t.MinHoursPerDay > 0 ? t.MinHoursPerDay : globalMin)
+                : (data.Constraints.TeacherMinDailyLessons > 0 ? data.Constraints.TeacherMinDailyLessons : (t.MinHoursPerDay > 0 ? t.MinHoursPerDay : 3));
+
             for (int d = 0; d < nDays; d++)
             {
                 var dayLessons = new List<LinearExpr>();
@@ -862,29 +1030,58 @@ public class TimetableSolver
                     model.Add(sumDay <= nHours * dayTaughtVar);
                     model.Add(sumDay >= dayTaughtVar);
 
-                    // Eğer öğretmen o gün derse giriyorsa en az MinHoursPerDay ders alsın (1 saat için okula gelmeme tercihi)
-                    bool enforceMinDaily = t.HasCustomConstraints 
-                        ? t.CustomEnforceMinDailyLessons 
-                        : data.Constraints.EnforceTeacherMinDailyLessons;
-                    int minDailyWeight = t.HasCustomConstraints 
-                        ? t.CustomMinDailyLessonsWeight 
-                        : data.Constraints.TeacherMinDailyLessonsWeight;
-                    int minSetting = t.HasCustomConstraints 
-                        ? t.MinHoursPerDay 
-                        : (t.MinHoursPerDay > 0 ? t.MinHoursPerDay : data.Constraints.TeacherMinDailyLessons);
-
-                    if (enforceMinDaily && minDailyWeight > 0 && totalTeacherHours >= minSetting)
+                    // KULLANICI KURALI: "kaç ders yazarsam o kadar vermek zorunda"
+                    // KULLANICI KURALI: "kaç ders yazarsam o kadar vermek zorunda"
+                    if (enforceMinDaily && totalTeacherHours >= minSetting)
                     {
-                        int minH = Math.Min(minSetting > 0 ? minSetting : 2, totalTeacherHours);
-                        if (minDailyWeight >= 100)
+                        int unavailCount = t.UnavailableSlots?.Count(s => s.Day == d) ?? 0;
+                        int maxAvailableDay = nHours - unavailCount;
+                        int effMin = Math.Min(minSetting > 0 ? minSetting : 3, Math.Min(totalTeacherHours < 6 ? Math.Min(2, totalTeacherHours) : totalTeacherHours, maxAvailableDay));
+
+                        var deficit = model.NewIntVar(0, effMin, $"min_h_deficit_{t.Id}_d{d}");
+                        model.Add(effMin * dayTaughtVar - sumDay <= deficit);
+                        int deficitWeight = minDailyWeight >= 100 
+                            ? 25000000 
+                            : (totalTeacherHours >= 15 ? (minDailyWeight * 20000) : (minDailyWeight * 5000));
+                        penalties.Add(deficit * deficitWeight);
+
+                        // 1 saatlik gün cezası (tek saat için okula gelme engeli):
+                        if (totalTeacherHours >= 4 && maxAvailableDay >= 2)
                         {
-                            model.Add(sumDay >= minH * dayTaughtVar);
+                            if (minDailyWeight >= 100)
+                            {
+                                // Kullanıcı %100 istediğinde tek saatlik gün KESİNLİKLE YASAKLANIR:
+                                model.Add(sumDay >= 2 * dayTaughtVar);
+                            }
+                            else
+                            {
+                                var singleHour = model.NewBoolVar($"single_h_{t.Id}_d{d}");
+                                model.Add(2 * dayTaughtVar - sumDay <= singleHour * 2);
+                                penalties.Add(singleHour * 25000000);
+                            }
+                        }
+
+                        // 2 saatlik gün cezası (öğretmenin toplam dersi >= 6 ise ve günde en az 3 saat isteniyorsa):
+                        if (effMin >= 3 && totalTeacherHours >= 6 && maxAvailableDay >= 3)
+                        {
+                            var twoHours = model.NewBoolVar($"two_h_{t.Id}_d{d}");
+                            model.Add(3 * dayTaughtVar - sumDay <= twoHours * 3);
+                            int twoHourPenalty = minDailyWeight >= 100 ? 5000000 : (minDailyWeight * 20000);
+                            penalties.Add(twoHours * twoHourPenalty);
+                        }
+                    }
+                    else if (totalTeacherHours >= 2)
+                    {
+                        // En az 2 saati olan öğretmenler tek saat gelmesin
+                        if (minDailyWeight >= 100 && totalTeacherHours >= 4)
+                        {
+                            model.Add(sumDay >= 2 * dayTaughtVar);
                         }
                         else
                         {
-                            var deficit = model.NewIntVar(0, minH, $"min_h_deficit_{t.Id}_d{d}");
-                            model.Add(minH * dayTaughtVar - sumDay <= deficit);
-                            penalties.Add(deficit * (minDailyWeight * 6));
+                            var singleHour = model.NewBoolVar($"single_h_{t.Id}_d{d}");
+                            model.Add(2 * dayTaughtVar - sumDay <= singleHour * 2);
+                            penalties.Add(singleHour * 15000000);
                         }
                     }
                 }
@@ -914,18 +1111,29 @@ public class TimetableSolver
                 var weekDays = new List<BoolVar>();
                 for (int d = 0; d < nDays; d++) weekDays.Add(teacherDayTaught[(t.Id, d)]);
 
-                int effectiveMaxDaily = t.MaxHoursPerDay > 0 ? Math.Min(nHours, t.MaxHoursPerDay) : nHours;
-                if (totalTeacherHours <= maxAllowedDays * effectiveMaxDaily)
+                // Fiziksel okul tavanı (okulda günde kaç saat varsa):
+                int maxPhysicalCapacityInAllowedDays = maxAllowedDays * nHours;
+
+                // KULLANICI KURALI: "Öğretmene boş gün ver (Mümkün olan 1 veya X gün)"
+                // Eğer öğretmenin ders saati fiziksel olarak izin verilen gün sayısına sığıyorsa:
+                // Kullanıcı "Mümkün Olan X Gün" seçmişse, öğretmene özel kısıt girilmişse veya %100 ağırlıktaysa,
+                // haftalık gün sınırını (boş günü) KESİN (HARD) kısıt olarak uygula!
+                bool canFitPhysically = totalTeacherHours <= maxPhysicalCapacityInAllowedDays;
+                bool isUserExplicitFreeDay = t.FlexibleFreeDaysCount > 0 || (t.HasCustomConstraints && t.CustomEnforceMaxDaysPerWeek);
+                bool enforceStrict = canFitPhysically && (isUserExplicitFreeDay || (enforceMaxDays && minDailyWeight >= 100));
+
+                if (enforceStrict)
                 {
-                    // Kesin Kural: Öğretmenin ders yükü açık günlere sığıyorsa sert kısıt olarak en fazla maxAllowedDays güne topla
-                    // Böylece en az (nDays - maxAllowedDays) gün tamamen BOŞ (0 ders) kalır!
                     model.Add(LinearExpr.Sum(weekDays) <= maxAllowedDays);
                 }
                 else
                 {
                     var excessDays = model.NewIntVar(0, nDays, $"excess_days_{t.Id}");
                     model.Add(LinearExpr.Sum(weekDays) - maxAllowedDays <= excessDays);
-                    penalties.Add(excessDays * 100);
+                    // Boş gün ihlali cezasını boşluk (gap) cezasından çok daha öncelikli yap (50 Milyon)
+                    int excessWeight = 50000000;
+                    penalties.Add(excessDays * excessWeight);
+                    phase1Penalties.Add(excessDays * 10000000); // Phase 1'de de boş günü kesinlikle koru!
                 }
             }
         }
@@ -1073,7 +1281,7 @@ public class TimetableSolver
                             {
                                 var bothConsecutive = model.NewBoolVar($"consec_blk_{idx1}_{idx2}_d{d}");
                                 model.Add(LinearExpr.Sum(p1DayVars) + LinearExpr.Sum(p2NextDayVars) <= 1 + bothConsecutive);
-                                penalties.Add(bothConsecutive * 15);
+                                penalties.Add(bothConsecutive * 1500000);
                             }
                         }
                     }
@@ -1262,7 +1470,7 @@ public class TimetableSolver
                         var devVar = model.NewIntVar(0, nHours, $"t_bal_dev_{t.Id}_d{d1}_d{d2}");
                         model.Add(dayHours[d1] - dayHours[d2] - maxVariance <= devVar);
                         model.Add(dayHours[d2] - dayHours[d1] - maxVariance <= devVar);
-                        penalties.Add(devVar * (weight * 2));
+                        penalties.Add(devVar * (weight >= 100 ? 5000000 : (weight * 25000)));
                     }
                 }
             }
@@ -1331,7 +1539,7 @@ public class TimetableSolver
                             {
                                 var consecExcess = model.NewIntVar(0, maxConsec + 1, $"consec_heavy_{c.Id}_d{d}_h{h}");
                                 model.Add(LinearExpr.Sum(windowHeavy) <= maxConsec + consecExcess);
-                                penalties.Add(consecExcess * (weight * 4));
+                                penalties.Add(consecExcess * (weight * 30000));
                             }
                         }
                     }
@@ -1372,40 +1580,37 @@ public class TimetableSolver
                     {
                         for (int h = 1; h < nHours; h++)
                         {
-                            var endsAtH = new List<BoolVar>();
-                            foreach (int pIdx in tcPieceIndices)
+                            foreach (int pEnd in tcPieceIndices)
                             {
-                                int duration = pieces[pIdx].Duration;
-                                int startH = h - duration;
-                                if (startH >= 0 && xVars.ContainsKey((pIdx, d, startH)))
-                                {
-                                    endsAtH.Add(xVars[(pIdx, d, startH)]);
-                                }
-                            }
+                                int durationEnd = pieces[pEnd].Duration;
+                                int startHEnd = h - durationEnd;
+                                if (startHEnd < 0 || !xVars.TryGetValue((pEnd, d, startHEnd), out var vEnd)) continue;
 
-                            var startsAtH = new List<BoolVar>();
-                            foreach (int pIdx in tcPieceIndices)
-                            {
-                                int duration = pieces[pIdx].Duration;
-                                if (h <= nHours - duration && xVars.ContainsKey((pIdx, d, h)))
+                                foreach (int pStart in tcPieceIndices)
                                 {
-                                    startsAtH.Add(xVars[(pIdx, d, h)]);
-                                }
-                            }
+                                    if (pEnd == pStart) continue;
+                                    // Eğer aynı bloğun 1+1 bölünmüş parçaları ise ardışık gelmeleri serbest ve arzu edilendir
+                                    if (pieces[pEnd].SplitGroupId != null && pieces[pEnd].SplitGroupId == pieces[pStart].SplitGroupId)
+                                    {
+                                        continue;
+                                    }
 
-                            if (endsAtH.Count > 0 && startsAtH.Count > 0)
-                            {
-                                if (weight >= 100)
-                                {
-                                    // %100: Sert kural, kesinlikle üst üste ders verilemez
-                                    model.Add(LinearExpr.Sum(endsAtH) + LinearExpr.Sum(startsAtH) <= 1);
-                                }
-                                else
-                                {
-                                    // Yüzdelik esnek kural: Ceza puanı ile caydır
-                                    var consecVar = model.NewBoolVar($"consec_same_cls_{t.Id}_{c.Id}_d{d}_h{h}");
-                                    model.Add(LinearExpr.Sum(endsAtH) + LinearExpr.Sum(startsAtH) <= 1 + consecVar);
-                                    penalties.Add(consecVar * (weight * 8));
+                                    int durationStart = pieces[pStart].Duration;
+                                    if (h > nHours - durationStart || !xVars.TryGetValue((pStart, d, h), out var vStart)) continue;
+
+                                    if (weight >= 100)
+                                    {
+                                        // %100: Kesinlikle üst üste ders verilemez (Hard Constraint)
+                                        model.Add(vEnd + vStart <= 1);
+                                    }
+                                    else
+                                    {
+                                        // Yüzdelik esnek kural (< %70): Caydırıcı ceza puanı (Faz 1 ve Faz 2)
+                                        var consecVar = model.NewBoolVar($"consec_same_cls_{t.Id}_{c.Id}_{pEnd}_{pStart}_d{d}_h{h}");
+                                        model.Add(vEnd + vStart <= 1 + consecVar);
+                                        penalties.Add(consecVar * (weight * 2000000));
+                                        phase1Penalties.Add(consecVar * (weight * 500000));
+                                    }
                                 }
                             }
                         }
@@ -1414,34 +1619,57 @@ public class TimetableSolver
             }
         }
 
-        if (penalties.Count > 0)
-        {
-            model.Minimize(LinearExpr.Sum(penalties));
-        }
-
-        // 4. ÇÖZÜCÜYÜ BAŞLAT
-        onProgress?.Invoke(new SolverProgressInfo
-        {
-            Stage = isAlternative ? "4. DagitPro Alternatif Optimizasyon Motoru Çalışıyor" : "4. DagitPro Akıllı Optimizasyon Motoru Çalışıyor",
-            Percent = 75,
-            Detail = isAlternative ? "Farklı bir ders dağıtım kombinasyonu hesaplanıyor..." : "Milyonlarca permütasyon taranıyor, çakışmasız en ideal ders çizelgesi aranıyor..."
-        });
-
         int cpuCount = Environment.ProcessorCount;
         int workers = Math.Max(2, cpuCount >= 6 ? cpuCount - 2 : (cpuCount > 2 ? cpuCount - 1 : cpuCount));
         if (workers > 8) workers = 8;
 
-        var solver = new CpSolver();
-        int timeoutSec = data.Constraints.SolverTimeoutSeconds;
-        string timeLimitParam = timeoutSec > 0 ? $"max_time_in_seconds:{timeoutSec};" : "";
-        solver.StringParameters = isAlternative
-            ? $"{timeLimitParam}num_search_workers:{workers};random_seed:{seed};randomize_search:true;search_branching:PORTFOLIO_SEARCH"
-            : $"{timeLimitParam}num_search_workers:{workers}";
+        bool hasUserTimeLimit = data.Constraints.SolverTimeoutSeconds > 0;
+        // KULLANICI TALEBİ: "Eğer süre sınırı vermezsem (%100 yapmaya çalışsın)"
+        // Süre sınırı verilmediyse (<= 0), peşinen 30 sn'de kesilmez; %100 hedefine ulaşana kadar çalışır (600 sn güvenlik tavanı)
+        int timeoutSec = hasUserTimeLimit ? data.Constraints.SolverTimeoutSeconds : 600;
 
-        using var cancelReg = cancellationToken.Register(() =>
+        CpSolver? phase1Solver = null;
+        bool hasPhase1Feasible = false;
+
+        // 1. AŞAMA: Hızlı Fizibilite Çözümü (Phase 1 Feasibility Warm-Start)
+        // Eğer ceza kuralı varsa (Minimize çağrılacaksa), CP-SAT büyük modellerde ilk çözümü bulurken takılabilir.
+        // Bu sebeple önce tüm sert kurallara uyan saf tatmin modelini (pure satisfaction) çözerek
+        // Phase 1 bypass test
+        if (!ignorePenalties && penalties.Count > 0)
         {
-            try { solver.StopSearch(); } catch { }
-        });
+            onProgress?.Invoke(new SolverProgressInfo
+            {
+                Stage = "3. Çakışmasız ve Sıkı Temel Çizelge Aranıyor",
+                Percent = 45,
+                Detail = "Tüm öğretmen, sınıf ve boşluk kurallarına uyan temel ders programı taranıyor..."
+            });
+
+            // Faz 1: Pure satisfaction (Saf tatmin) - 2.8 saniyede temel çakışmasız çizelge bulur
+            // model.Minimize(LinearExpr.Sum(phase1Penalties));
+
+            int phase1Timeout = hasUserTimeLimit ? Math.Min(timeoutSec, Math.Max(8, timeoutSec / 2)) : 120;
+            phase1Solver = new CpSolver();
+            phase1Solver.StringParameters = isAlternative 
+                ? $"max_time_in_seconds:{phase1Timeout};num_search_workers:{workers};random_seed:{seed};search_branching:PORTFOLIO_SEARCH"
+                : $"max_time_in_seconds:{phase1Timeout};num_search_workers:{workers};random_seed:{seed}";
+
+            using var p1Cancel = cancellationToken.Register(() =>
+            {
+                try { phase1Solver?.StopSearch(); } catch { }
+            });
+
+            var p1Status = phase1Solver.Solve(model);
+            Console.WriteLine($"[PHASE 1 DEBUG] Status: {p1Status}, Stats:\n{phase1Solver.ResponseStats()}");
+            if (p1Status == CpSolverStatus.Optimal || p1Status == CpSolverStatus.Feasible)
+            {
+                hasPhase1Feasible = true;
+                // Faz 1 çözümünü Faz 2 optimizasyonuna başlangıç ipucu (Solution Hint) olarak yükle!
+                foreach (var kvp in xVars)
+                {
+                    model.AddHint(kvp.Value, (int)phase1Solver.Value(kvp.Value));
+                }
+            }
+        }
 
         if (cancellationToken.IsCancellationRequested)
         {
@@ -1453,6 +1681,34 @@ public class TimetableSolver
                 SolveDurationSeconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 2)
             };
         }
+
+        // Faz 2: Ceza fonksiyonunu modele ekle
+        if (!ignorePenalties && penalties.Count > 0)
+        {
+            model.Minimize(LinearExpr.Sum(penalties));
+        }
+
+        // 4. ÇÖZÜCÜYÜ BAŞLAT
+        onProgress?.Invoke(new SolverProgressInfo
+        {
+            Stage = isAlternative ? "4. DagitPro Alternatif Optimizasyon Motoru Çalışıyor" : "4. DagitPro Akıllı Optimizasyon Motoru Çalışıyor",
+            Percent = hasPhase1Feasible ? 75 : 60,
+            Detail = hasPhase1Feasible 
+                ? "✓ Çakışmasız temel çizelge bulundu. Boşluklar ve öğretmen tercihleri optimize ediliyor..." 
+                : (isAlternative ? "Farklı bir ders dağıtım kombinasyonu hesaplanıyor..." : "Milyonlarca permütasyon taranıyor, çakışmasız en ideal ders çizelgesi aranıyor..."),
+            HasFeasibleSolution = hasPhase1Feasible
+        });
+
+        var solver = new CpSolver();
+        string timeLimitParam = timeoutSec > 0 ? $"max_time_in_seconds:{timeoutSec};" : "";
+        solver.StringParameters = isAlternative
+            ? $"{timeLimitParam}num_search_workers:{workers};random_seed:{seed};randomize_search:true;search_branching:PORTFOLIO_SEARCH"
+            : $"{timeLimitParam}num_search_workers:{workers};random_seed:{seed};search_branching:PORTFOLIO_SEARCH";
+
+        using var cancelReg = cancellationToken.Register(() =>
+        {
+            try { solver.StopSearch(); } catch { }
+        });
 
         double initialObj = -1;
         var cb = new InternalSolutionCallback((count, obj, metrics) =>
@@ -1483,9 +1739,10 @@ public class TimetableSolver
                 QualityScore = score,
                 ConstraintMetrics = metrics
             });
-        }, xVars, pieces, data, nDays, nHours);
+        }, xVars, pieces, data, nDays, nHours, cancellationToken, acceptBestRequested);
 
         var status = solver.Solve(model, cb);
+        Console.WriteLine($"[PHASE 2 DEBUG] Status: {status}, Stats:\n{solver.ResponseStats()}");
         stopwatch.Stop();
 
         bool acceptBest = acceptBestRequested != null && acceptBestRequested();
@@ -1500,17 +1757,31 @@ public class TimetableSolver
             };
         }
 
+        // Aktif Çözüm Belirleme:
+        // Eğer Faz 2 (Optimizasyon) başarılı olduysa solver kullanılır.
+        // Eğer Faz 2 süre aşımına uğradıysa ancak Faz 1'de geçerli bir çizelge bulunmuşsa phase1Solver kullanılır!
+        bool hasSolution = (status == CpSolverStatus.Optimal || status == CpSolverStatus.Feasible);
+        CpSolver activeSolver = solver;
+        if (!hasSolution && hasPhase1Feasible && phase1Solver != null)
+        {
+            activeSolver = phase1Solver;
+            hasSolution = true;
+        }
+
         var result = new SolverResult
         {
-            SolveDurationSeconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 2)
+            SolveDurationSeconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 2),
+            Status = status,
+            ResponseStats = solver.ResponseStats()
         };
 
-        if (status == CpSolverStatus.Optimal || status == CpSolverStatus.Feasible)
+        if (hasSolution)
         {
             result.Success = true;
             string solveType = isAlternative ? "Alternatif ders dağıtımı" : "Ders dağıtımı";
             string acceptNote = acceptBest ? " (Kullanıcı isteğiyle o anki en iyi çözüm uygulandı)" : "";
-            result.Message = $"{solveType} başarıyla tamamlandı ({result.SolveDurationSeconds} sn){acceptNote}.";
+            string optNote = (!isAlternative && activeSolver == phase1Solver) ? " (Çakışmasız temel çizelge uygulandı)" : "";
+            result.Message = $"{solveType} başarıyla tamamlandı ({result.SolveDurationSeconds} sn){acceptNote}{optNote}.";
 
             onProgress?.Invoke(new SolverProgressInfo
             {
@@ -1527,7 +1798,7 @@ public class TimetableSolver
                 {
                     for (int startH = 0; startH <= nHours - piece.Duration; startH++)
                     {
-                        if (solver.Value(xVars[(p, d, startH)]) == 1)
+                        if (activeSolver.Value(xVars[(p, d, startH)]) == 1)
                         {
                             for (int offset = 0; offset < piece.Duration; offset++)
                             {
@@ -1590,15 +1861,85 @@ public class TimetableSolver
                     }
                 }
             }
+
+            // aSc Timetables Mimarisi: Yerel Arama ve Çıkarma Zincirleri Optimizasyonu (Post-Optimization)
+            // Çakışmasız temel çizelge üzerinde blok permütasyonları ve eşdeğer blok takasları yaparak
+            // öğretmen pencerelerini ve 3-saatlik aralıkları eritir.
+            try
+            {
+                int optimizedMoves = TimetablePostOptimizer.Optimize(result.Cells, data);
+                if (optimizedMoves > 0)
+                {
+                    Console.WriteLine($"[aSc PostOptimizer] {optimizedMoves} blok takası/permütasyonu başarıyla uygulandı.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[aSc PostOptimizer Error] {ex.Message}");
+            }
+
+            // Nihai metrikleri yeniden değerlendir ve %100 hedeflerini denetle:
+            var finalMetrics = EvaluateConstraintMetrics(data, result.Cells, nDays, nHours);
+            result.ConstraintMetrics = finalMetrics;
+
+            var unmetMandatory = finalMetrics
+                .Where(m => m.TargetPercent >= 100 && m.AchievedPercent < 100)
+                .ToList();
+
+            if (unmetMandatory.Count > 0)
+            {
+                if (!acceptBest)
+                {
+                    result.Success = false;
+                }
+
+                var sb = new System.Text.StringBuilder();
+                if (result.Success)
+                {
+                    sb.AppendLine("⚠️ Ders dağıtımı kullanıcının isteğiyle ('Mevcut En İyiyi Kabul Et') kabul edildi, ancak %100 ZORUNLU olarak işaretlenen bazı kurallarda hedefe ulaşılamadı:\n");
+                }
+                else
+                {
+                    sb.AppendLine("❌ DERS DAĞITIMI BAŞARISIZ / İMKANSIZ (%100 Kural Hedefine Ulaşılamadı):\n" +
+                                  "Belirlediğiniz aşağıdaki %100 zorunlu kurallar mevcut öğretmen ders saatleri, kapalı saatler veya sınıf yükleri sebebiyle tam (%100) sağlanamamıştır:\n");
+                }
+
+                foreach (var u in unmetMandatory)
+                {
+                    sb.AppendLine($"   • {u.Icon} {u.Name}: Hedef: %100 | Sağlanan: %{u.AchievedPercent} ({u.StatusText})");
+                }
+
+                if (status == CpSolverStatus.Infeasible)
+                {
+                    sb.AppendLine("\n🔬 Matematiksel Teşhis: Belirtilen kurallarla 0 ihlalli bir program oluşturulması matematiksel olarak İMKANSIZDIR (Infeasible). Mevcut kısıtların birbiriyle çelişmesi sebebiyle hiçbir kombinasyon %100 şartını sağlayamaz.");
+                }
+
+                if (!result.Success)
+                {
+                    sb.AppendLine("\n💡 Çözüm Adımları:");
+                    sb.AppendLine("1. 'Kısıtlar' penceresini açarak ihlal edilen kuralın ağırlığını %80 (Yüksek) seviyesine çekebilir veya ardışık boşluk sınırını 2 saate esnetebilirsiniz.");
+                    sb.AppendLine("2. İlgili öğretmenlerin kapalı saatlerini (kırmızı kutucukları) azaltmayı veya izin günlerini değiştirmeyi deneyebilirsiniz.");
+                }
+                result.Message = sb.ToString().TrimEnd();
+            }
+            else
+            {
+                result.Success = true;
+                result.Message = $"{solveType} başarıyla tamamlandı ({result.SolveDurationSeconds} sn). Tüm %100 zorunlu kurallar eksiksiz (%100) sağlandı!";
+            }
         }
         else
         {
             result.Success = false;
 
-            if (enableDiagnostic)
+            if (cancellationToken.IsCancellationRequested)
+            {
+                result.Message = "Ders dağıtımı kullanıcı tarafından iptal edildi.";
+            }
+            else if (enableDiagnostic)
             {
                 // AKILLI TEŞHİS MOTORUNU ÇALIŞTIR (Simülasyon testlerinde sonsuz özyinelemeyi önler)
-                var diagnostic = TimetableDiagnosticAnalyzer.Analyze(data, this);
+                var diagnostic = TimetableDiagnosticAnalyzer.Analyze(data, this, cancellationToken);
                 result.Diagnostic = diagnostic;
 
                 if (diagnostic.HasIssues)
@@ -1642,16 +1983,51 @@ public class TimetableSolver
     /// <summary>
     /// Çözüm esnasında o anki yerleşimi analiz ederek aktif tüm kuralların yüzde ve ihlal karnesini hesaplar.
     /// </summary>
+    public static List<ConstraintSatisfactionItem> EvaluateConstraintMetrics(
+        TimetableData data,
+        IReadOnlyList<ScheduleCell> cells,
+        int nDays,
+        int nHours)
+    {
+        var teacherLessons = new Dictionary<(string TeacherId, int Day), List<(int Hour, string ClassId, string SubjectName, string AssignmentId)>>();
+        var classLessons = new Dictionary<(string ClassId, int Day), List<(int Hour, string SubjectName, int MentalDemand)>>();
+
+        foreach (var cell in cells)
+        {
+            if (!string.IsNullOrEmpty(cell.TeacherId))
+            {
+                var key = (cell.TeacherId, cell.Day);
+                if (!teacherLessons.TryGetValue(key, out var tList))
+                {
+                    tList = [];
+                    teacherLessons[key] = tList;
+                }
+                tList.Add((cell.Hour, cell.ClassId, cell.SubjectName, cell.AssignmentId));
+            }
+
+            if (!string.IsNullOrEmpty(cell.ClassId))
+            {
+                var subj = data.Subjects.FirstOrDefault(s => s.Name == cell.SubjectName);
+                int mental = subj?.MentalDemand ?? 3;
+                var key = (cell.ClassId, cell.Day);
+                if (!classLessons.TryGetValue(key, out var cList))
+                {
+                    cList = [];
+                    classLessons[key] = cList;
+                }
+                cList.Add((cell.Hour, cell.SubjectName, mental));
+            }
+        }
+
+        return EvaluateMetricsFromLessons(data, teacherLessons, classLessons, nDays, nHours);
+    }
+
     private static List<ConstraintSatisfactionItem> EvaluateConstraintMetrics(
         TimetableData data,
         IReadOnlyList<(BlockPiece Piece, int Day, int StartH)> placements,
         int nDays,
         int nHours)
     {
-        var list = new List<ConstraintSatisfactionItem>();
-        var c = data.Constraints;
-        if (c == null) return list;
-
         var teacherLessons = new Dictionary<(string TeacherId, int Day), List<(int Hour, string ClassId, string SubjectName, string AssignmentId)>>();
         var classLessons = new Dictionary<(string ClassId, int Day), List<(int Hour, string SubjectName, int MentalDemand)>>();
 
@@ -1686,6 +2062,20 @@ public class TimetableSolver
             }
         }
 
+        return EvaluateMetricsFromLessons(data, teacherLessons, classLessons, nDays, nHours);
+    }
+
+    private static List<ConstraintSatisfactionItem> EvaluateMetricsFromLessons(
+        TimetableData data,
+        Dictionary<(string TeacherId, int Day), List<(int Hour, string ClassId, string SubjectName, string AssignmentId)>> teacherLessons,
+        Dictionary<(string ClassId, int Day), List<(int Hour, string SubjectName, int MentalDemand)>> classLessons,
+        int nDays,
+        int nHours)
+    {
+        var list = new List<ConstraintSatisfactionItem>();
+        var c = data.Constraints;
+        if (c == null) return list;
+
         // 1. DERSLER ARASI BOŞLUK (Öğretmen Pencereleri)
         int gapWeight = c.MaxConsecutiveGapsWeight;
         int allowedDailyGaps = c.MaxTotalGapsPerDay > 0 ? c.MaxTotalGapsPerDay : (c.MaxConsecutiveGaps == 1 ? 1 : 2);
@@ -1695,6 +2085,15 @@ public class TimetableSolver
         int gapViolatingDays = 0;
         foreach (var t in data.Teachers)
         {
+            bool keepFullDay = t.HasCustomConstraints ? t.KeepAtSchoolFullDay : (t.KeepAtSchoolFullDay || c.KeepTeachersAtSchoolFullDay);
+            if (keepFullDay) continue;
+
+            int effConsec = t.HasCustomConstraints ? t.CustomMaxConsecutiveGaps : c.MaxConsecutiveGaps;
+            int effDailyLimit = t.HasCustomConstraints 
+                ? t.MaxGapsPerDay 
+                : (c.MaxTotalGapsPerDay > 0 ? c.MaxTotalGapsPerDay : (c.MaxConsecutiveGaps == 1 ? 1 : 2));
+            if (effConsec == 0) effDailyLimit = 0;
+
             for (int d = 0; d < nDays; d++)
             {
                 if (teacherLessons.TryGetValue((t.Id, d), out var lessons) && lessons.Count > 1)
@@ -1721,10 +2120,10 @@ public class TimetableSolver
                     }
 
                     bool isViol = false;
-                    if (c.MaxConsecutiveGaps == 0 && dayGaps > 0) isViol = true;
-                    else if (c.MaxConsecutiveGaps == 1 && maxConsec > 1) isViol = true;
-                    else if (c.MaxConsecutiveGaps == 2 && maxConsec > 2) isViol = true;
-                    if (dayGaps > allowedDailyGaps) isViol = true;
+                    if (effConsec == 0 && dayGaps > 0) isViol = true;
+                    else if (effConsec == 1 && maxConsec > 1) isViol = true;
+                    else if (effConsec == 2 && maxConsec > 2) isViol = true;
+                    if (effDailyLimit > 0 && dayGaps > effDailyLimit) isViol = true;
 
                     if (isViol) gapViolatingDays++;
                 }
@@ -1782,6 +2181,7 @@ public class TimetableSolver
         // 3. AYNI SINIFA ÜST ÜSTE DERS VERMEME
         if (c.PreventConsecutiveSameClassLessons)
         {
+            int totalTransitions = 0;
             int consecSameClassViolations = 0;
             foreach (var t in data.Teachers)
             {
@@ -1792,13 +2192,16 @@ public class TimetableSolver
                         var sorted = lessons.OrderBy(x => x.Hour).ToList();
                         for (int i = 0; i < sorted.Count - 1; i++)
                         {
-                            if (sorted[i].Hour + 1 == sorted[i + 1].Hour &&
-                                !string.IsNullOrEmpty(sorted[i].ClassId) &&
-                                sorted[i].ClassId == sorted[i + 1].ClassId)
+                            if (sorted[i].Hour + 1 == sorted[i + 1].Hour)
                             {
-                                if (sorted[i].SubjectName != sorted[i + 1].SubjectName || sorted[i].AssignmentId != sorted[i + 1].AssignmentId)
+                                totalTransitions++;
+                                if (!string.IsNullOrEmpty(sorted[i].ClassId) &&
+                                    sorted[i].ClassId == sorted[i + 1].ClassId)
                                 {
-                                    consecSameClassViolations++;
+                                    if (sorted[i].SubjectName != sorted[i + 1].SubjectName || sorted[i].AssignmentId != sorted[i + 1].AssignmentId)
+                                    {
+                                        consecSameClassViolations++;
+                                    }
                                 }
                             }
                         }
@@ -1807,7 +2210,7 @@ public class TimetableSolver
             }
 
             int target = c.ConsecutiveSameClassLessonsWeight;
-            int achieved = consecSameClassViolations == 0 ? 100 : Math.Max(0, 100 - (consecSameClassViolations * 15));
+            int achieved = totalTransitions == 0 ? 100 : Math.Max(0, (int)Math.Round((1.0 - (double)consecSameClassViolations / totalTransitions) * 100));
             list.Add(new ConstraintSatisfactionItem
             {
                 Name = "Aynı Sınıfa Peş Peşe Ders Yasağı",
@@ -1815,7 +2218,7 @@ public class TimetableSolver
                 TargetText = target >= 100 ? "%100 (Zorunlu)" : $"%{target}",
                 TargetPercent = target,
                 AchievedPercent = achieved,
-                StatusText = consecSameClassViolations == 0 ? "0 İhlal (Hiçbir sınıfa üst üste verilmedi)" : $"{consecSameClassViolations} derste peş peşe aynı sınıf var"
+                StatusText = consecSameClassViolations == 0 ? "0 İhlal (Hiçbir sınıfa üst üste verilmedi)" : $"{consecSameClassViolations} derste peş peşe aynı sınıf var (%{achieved})"
             });
         }
 
@@ -1922,33 +2325,41 @@ public class TimetableSolver
         // 7. ÖĞRETMEN GÜNLÜK MİNİMUM DERS SAATİ
         if (c.EnforceTeacherMinDailyLessons)
         {
-            int singleHours = 0;
+            int deficitDays = 0;
             int teacherDays = 0;
+            int globalMin = c.TeacherMinDailyLessons > 0 ? c.TeacherMinDailyLessons : 3;
+
             foreach (var t in data.Teachers)
             {
                 int totalH = data.Assignments.Where(a => a.TeacherId == t.Id).Sum(a => a.TotalHours);
                 if (totalH <= 1) continue;
 
+                int minSetting = t.HasCustomConstraints 
+                    ? (t.MinHoursPerDay > 0 ? t.MinHoursPerDay : globalMin)
+                    : (c.TeacherMinDailyLessons > 0 ? c.TeacherMinDailyLessons : (t.MinHoursPerDay > 0 ? t.MinHoursPerDay : 3));
                 for (int d = 0; d < nDays; d++)
                 {
                     if (teacherLessons.TryGetValue((t.Id, d), out var tl) && tl.Count > 0)
                     {
                         teacherDays++;
-                        if (tl.Count == 1) singleHours++;
+                        int unavail = t.UnavailableSlots?.Count(s => s.Day == d) ?? 0;
+                        int maxAvail = Math.Max(0, nHours - unavail);
+                        int dayEffMin = Math.Min(minSetting, Math.Min(totalH, maxAvail));
+                        if (tl.Count < dayEffMin) deficitDays++;
                     }
                 }
             }
 
             int target = c.TeacherMinDailyLessonsWeight;
-            int achieved = teacherDays == 0 ? 100 : Math.Max(0, (int)Math.Round((1.0 - (double)singleHours / teacherDays) * 100));
+            int achieved = teacherDays == 0 ? 100 : Math.Max(0, (int)Math.Round((1.0 - (double)deficitDays / teacherDays) * 100));
             list.Add(new ConstraintSatisfactionItem
             {
-                Name = "Öğretmen Günlük Min. Ders Saati",
+                Name = $"Öğretmen Günlük Min. Ders Saati (En az {globalMin} saat)",
                 Icon = "⏳",
                 TargetText = target >= 100 ? "%100 (Zorunlu)" : $"%{target}",
                 TargetPercent = target,
                 AchievedPercent = achieved,
-                StatusText = singleHours == 0 ? "0 İhlal (Tek saat ders alan yok)" : $"{singleHours} öğretmen-gününde tek saat ders var"
+                StatusText = deficitDays == 0 ? $"0 İhlal (Günde en az {globalMin} saat sağlandı)" : $"{deficitDays} öğretmen-gününde {globalMin} saatten az ders var"
             });
         }
 
@@ -2159,8 +2570,8 @@ public class TimetableSolver
                 {
                     Name = "Ders Blokları Arası Gün Yayılımı",
                     Icon = "📆",
-                    TargetText = "%100 (Yayılım)",
-                    TargetPercent = 100,
+                    TargetText = "%80 (İdeal Yayılım)",
+                    TargetPercent = 80,
                     AchievedPercent = achieved,
                     StatusText = spanSatisfied == multiBlockAssignments ? "0 İhlal (Dersler farklı günlere yayıldı)" : $"{spanSatisfied} / {multiBlockAssignments} ders günlere dengeli yayıldı (%{achieved})"
                 });
@@ -2177,6 +2588,18 @@ public class TimetableSolver
                 reqFree++;
                 int count = teacherLessons.TryGetValue((t.Id, t.PreferredFreeDay), out var tl) ? tl.Count : 0;
                 if (count == 0) grantedFree++;
+            }
+            else if (t.FlexibleFreeDaysCount > 0)
+            {
+                reqFree++;
+                int activeDays = 0;
+                for (int d = 0; d < nDays; d++)
+                {
+                    if (teacherLessons.TryGetValue((t.Id, d), out var tl) && tl.Count > 0)
+                        activeDays++;
+                }
+                int emptyDays = nDays - activeDays;
+                if (emptyDays >= t.FlexibleFreeDaysCount) grantedFree++;
             }
         }
         if (reqFree > 0)

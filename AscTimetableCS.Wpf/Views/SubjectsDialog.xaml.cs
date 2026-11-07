@@ -192,11 +192,18 @@ public partial class SubjectsDialog : Window
         _isUpdatingInternally = true;
         TxtSubjectName.Text = _currentSubject.Name;
         TxtShortCode.Text = _currentSubject.ShortCode;
+        ChkAllowFlexibleSplit.IsChecked = _currentSubject.AllowFlexibleSplit;
         UpdateCardPreviewTitle();
         _isUpdatingInternally = false;
 
         ApplyColorToUI(_currentSubject.ColorHex);
         BuildColorPalette();
+    }
+
+    private void ChkAllowFlexibleSplit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingInternally || _currentSubject == null) return;
+        _currentSubject.AllowFlexibleSplit = ChkAllowFlexibleSplit.IsChecked == true;
     }
 
     private void TxtSubjectName_TextChanged(object sender, TextChangedEventArgs e)

@@ -32,14 +32,13 @@ public class PreFlightValidator
 {
     public PreFlightReport Validate(TimetableData data)
     {
-        if (data != null)
-        {
-            AscTimetableCS.Core.Services.DataSynchronizerService.Synchronize(data);
-        }
-
         var report = new PreFlightReport();
-        int nDays = data.Constraints.DaysPerWeek;
-        int nHours = data.Constraints.HoursPerDay;
+        if (data == null) return report;
+
+        AscTimetableCS.Core.Services.DataSynchronizerService.Synchronize(data);
+
+        int nDays = data.Constraints?.DaysPerWeek ?? 5;
+        int nHours = data.Constraints?.HoursPerDay ?? 7;
         int maxWeekCapacity = nDays * nHours;
 
         // 1. SINIF DERS YÜKÜ DENETİMİ
@@ -91,23 +90,46 @@ public class PreFlightValidator
 
             if (totalHours == 0) continue;
 
-            // Boş gün düşülür
             int availableDays = nDays;
+            int netOpenHours = 0;
+            int maxDaily = t.MaxHoursPerDay > 0 ? Math.Min(nHours, t.MaxHoursPerDay) : nHours;
+
             if (t.PreferredFreeDay >= 0 && t.PreferredFreeDay < nDays)
             {
-                availableDays--;
+                availableDays = nDays - 1;
+                for (int d = 0; d < nDays; d++)
+                {
+                    if (d == t.PreferredFreeDay) continue;
+                    int closed = t.UnavailableSlots?.Count(s => s.Day == d && s.Hour < nHours) ?? 0;
+                    int openOnDay = Math.Min(maxDaily, nHours - closed);
+                    netOpenHours += Math.Max(0, openOnDay);
+                }
             }
             else if (t.FlexibleFreeDaysCount > 0)
             {
-                availableDays -= Math.Min(availableDays - 1, t.FlexibleFreeDaysCount);
+                int flexDays = Math.Min(nDays - 1, t.FlexibleFreeDaysCount);
+                availableDays = nDays - flexDays;
+                // Esnek boş gün seçilmişse, öğretmenin en çok açık saati olan availableDays günü seçilir:
+                var dayOpenHours = new List<int>();
+                for (int d = 0; d < nDays; d++)
+                {
+                    int closed = t.UnavailableSlots?.Count(s => s.Day == d && s.Hour < nHours) ?? 0;
+                    int openOnDay = Math.Min(maxDaily, nHours - closed);
+                    dayOpenHours.Add(Math.Max(0, openOnDay));
+                }
+                netOpenHours = dayOpenHours.OrderByDescending(x => x).Take(availableDays).Sum();
+            }
+            else
+            {
+                for (int d = 0; d < nDays; d++)
+                {
+                    int closed = t.UnavailableSlots?.Count(s => s.Day == d && s.Hour < nHours) ?? 0;
+                    int openOnDay = Math.Min(maxDaily, nHours - closed);
+                    netOpenHours += Math.Max(0, openOnDay);
+                }
             }
 
-            // Kapalı saatler düşülür (sadece aktif günlerdeki kapalı saatler)
-            int closedHoursInActiveDays = t.UnavailableSlots.Count(s => s.Day < nDays && s.Hour < nHours && s.Day != t.PreferredFreeDay);
-            int netOpenHours = (availableDays * nHours) - closedHoursInActiveDays;
-
-            int maxDaily = t.MaxHoursPerDay > 0 ? Math.Min(nHours, t.MaxHoursPerDay) : nHours;
-            int maxCapacityInDays = availableDays * maxDaily;
+            int maxCapacityInDays = availableDays * nHours; // Okulun fiziksel gün tavanı
 
             if (totalHours > netOpenHours || totalHours > maxCapacityInDays)
             {

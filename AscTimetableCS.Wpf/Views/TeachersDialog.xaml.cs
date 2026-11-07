@@ -59,6 +59,28 @@ public partial class TeachersDialog : Window
         {
             if (_currentTeacher.PreferredFreeDayName != selected)
             {
+                if (selected.StartsWith("Mümkün Olan"))
+                {
+                    var digits = new string(selected.Where(char.IsDigit).ToArray());
+                    int flexCount = int.TryParse(digits, out int fc) ? fc : 1;
+                    int nDays = _data.Constraints.DaysPerWeek > 0 ? _data.Constraints.DaysPerWeek : 5;
+                    int nHours = _data.Constraints.HoursPerDay > 0 ? _data.Constraints.HoursPerDay : 7;
+                    int totalHours = _data.Assignments.Where(a => a.TeacherId == _currentTeacher.Id).Sum(a => a.TotalHours);
+                    int allowedDays = nDays - flexCount;
+                    int maxCap = allowedDays * nHours;
+
+                    if (totalHours > maxCap)
+                    {
+                        ModernMessageBox.ShowWarning(
+                            $"{_currentTeacher.Name} öğretmeninin haftalık {totalHours} saat dersi bulunmaktadır.\n\n" +
+                            $"{flexCount} gün boş gün verildiğinde kalan {allowedDays} günde (günde maksimum {nHours} saatten) en fazla {maxCap} saat ders verilebilir.\n\n" +
+                            $"{totalHours} saat ders {allowedDays} güne sığmayacağı için bu öğretmene {flexCount} gün boş gün verilemez!",
+                            "Fiziksel Kapasite Yetersiz", this);
+                        CmbTeacherFreeDay.SelectedItem = _currentTeacher.PreferredFreeDayName;
+                        return;
+                    }
+                }
+
                 _currentTeacher.PreferredFreeDayName = selected;
                 LstTeachers.Items.Refresh();
             }

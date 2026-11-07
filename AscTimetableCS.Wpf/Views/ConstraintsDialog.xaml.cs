@@ -61,6 +61,14 @@ public partial class ConstraintsDialog : Window
         ChkPreventHeavyDays.IsChecked = c.PreventHeavyDaysForClasses;
         ChkProtectPostPE.IsChecked = c.ProtectPostPhysicalEducation;
         ChkTeacherMinDaily.IsChecked = c.EnforceTeacherMinDailyLessons;
+        switch (c.TeacherMinDailyLessons)
+        {
+            case 2: CmbTeacherMinDailyLessons.SelectedIndex = 0; break;
+            case 3: CmbTeacherMinDailyLessons.SelectedIndex = 1; break;
+            case 4: CmbTeacherMinDailyLessons.SelectedIndex = 2; break;
+            case 5: CmbTeacherMinDailyLessons.SelectedIndex = 3; break;
+            default: CmbTeacherMinDailyLessons.SelectedIndex = 1; break;
+        }
         ChkTeacherMaxDays.IsChecked = c.EnforceTeacherMaxDaysPerWeek;
 
         // Ardışık Boşluk
@@ -594,11 +602,47 @@ public partial class ConstraintsDialog : Window
     }
 
 
+    private bool ValidateTeacherFreeDayCapacity(Teacher teacher, string selectedDay, ComboBox cmb)
+    {
+        if (selectedDay != "Yok")
+        {
+            int totalHours = _data.Assignments.Where(a => a.TeacherId == teacher.Id).Sum(a => a.TotalHours);
+            int nDays = _data.Constraints?.DaysPerWeek ?? 5;
+            int nHours = _data.Constraints?.HoursPerDay ?? 7;
+
+            int freeCount = 1;
+            if (selectedDay.StartsWith("Mümkün Olan"))
+            {
+                var digits = new string(selectedDay.Where(char.IsDigit).ToArray());
+                if (int.TryParse(digits, out int fc) && fc > 0) freeCount = fc;
+            }
+
+            int allowedDays = nDays - freeCount;
+            int maxCapacity = allowedDays * nHours;
+
+            if (totalHours > maxCapacity)
+            {
+                ModernMessageBox.ShowWarning(
+                    $"{teacher.Name} öğretmeninin haftalık {totalHours} saat dersi bulunmaktadır.\n\n" +
+                    $"Haftada {freeCount} gün boş bırakıldığında kalan {allowedDays} günde (günlük maks {nHours} saatten) en fazla {maxCapacity} saat ders alabilir. " +
+                    $"Kalan {totalHours - maxCapacity} saat fiziksel olarak sığmayacağı için bu öğretmene {freeCount} gün boş gün verilemez!\n\n" +
+                    $"Lütfen önce öğretmenin ders yükünü en fazla {maxCapacity} saate düşürün.",
+                    "Fiziksel Kapasite Yetersiz",
+                    this);
+                cmb.SelectedItem = teacher.PreferredFreeDayName;
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void CmbFreeDay_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded) return;
         if (sender is ComboBox cmb && cmb.DataContext is Teacher teacher && cmb.SelectedItem is string selectedDay)
         {
+            if (!ValidateTeacherFreeDayCapacity(teacher, selectedDay, cmb)) return;
+
             teacher.PreferredFreeDayName = selectedDay;
             if (_selectedTeacherForAvailability == teacher)
             {
@@ -634,6 +678,14 @@ public partial class ConstraintsDialog : Window
         c.PreventHeavyDaysForClasses = ChkPreventHeavyDays.IsChecked == true;
         c.ProtectPostPhysicalEducation = ChkProtectPostPE.IsChecked == true;
         c.EnforceTeacherMinDailyLessons = ChkTeacherMinDaily.IsChecked == true;
+        switch (CmbTeacherMinDailyLessons.SelectedIndex)
+        {
+            case 0: c.TeacherMinDailyLessons = 2; break;
+            case 1: c.TeacherMinDailyLessons = 3; break;
+            case 2: c.TeacherMinDailyLessons = 4; break;
+            case 3: c.TeacherMinDailyLessons = 5; break;
+            default: c.TeacherMinDailyLessons = 3; break;
+        }
         c.EnforceTeacherMaxDaysPerWeek = ChkTeacherMaxDays.IsChecked == true;
 
         switch (CmbConsecutiveGaps.SelectedIndex)
@@ -890,7 +942,7 @@ public partial class ConstraintsDialog : Window
             else if (combo == CmbTeacherCustomDailyBalanceWeight && SldTeacherCustomDailyBalanceWeight != null && TxtTeacherCustomDailyBalanceWeight != null)
             {
                 SldTeacherCustomDailyBalanceWeight.Value = targetVal;
-                TxtTeacherDailyBalanceWeight.Text = $"%{targetVal}";
+                TxtTeacherCustomDailyBalanceWeight.Text = $"%{targetVal}";
                 SaveCurrentTeacherCustomSettings();
             }
             else if (combo == CmbTeacherCustomPreventConsecutiveSameClassWeight && SldTeacherCustomPreventConsecutiveSameClassWeight != null && TxtTeacherCustomPreventConsecutiveSameClassWeight != null)
@@ -1210,6 +1262,8 @@ public partial class ConstraintsDialog : Window
         if (!IsLoaded || _isUpdatingCustomTeacherUI) return;
         if (sender is ComboBox cmb && cmb.SelectedItem is string selectedDay && _selectedCustomTeacher != null)
         {
+            if (!ValidateTeacherFreeDayCapacity(_selectedCustomTeacher, selectedDay, cmb)) return;
+
             _selectedCustomTeacher.PreferredFreeDayName = selectedDay;
             if (_selectedTeacherForAvailability == _selectedCustomTeacher)
             {

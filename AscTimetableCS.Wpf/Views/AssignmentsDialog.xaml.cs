@@ -544,13 +544,10 @@ public partial class AssignmentsDialog : Window
     {
         if (!HasUnsavedMatrixChanges()) return;
 
-        var res = MessageBox.Show(
+        if (ModernMessageBox.AskYesNo(
             "Henüz kaydedilmemiş tüm matris değişiklikleri iptal edilecek ve orijinal haline döndürülecektir.\n\nEmin misiniz?",
             "Değişiklikleri İptal Et",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (res == MessageBoxResult.Yes)
+            this))
         {
             _stagedMatrixChanges.Clear();
             _matrixUndoStack.Clear();
@@ -573,11 +570,12 @@ public partial class AssignmentsDialog : Window
         // Eğer kullanıcı matris sekmesinden (index 2) başka bir sekmeye geçmeye çalışıyorsa ve kaydedilmemiş değişiklik varsa uyar!
         if (_lastSelectedTabIndex == 2 && TabMain.SelectedIndex != 2 && HasUnsavedMatrixChanges())
         {
-            var res = MessageBox.Show(
-                $"Matriste henüz kaydetmediğiniz {UnsavedMatrixChangesCount()} adet öğretmen ataması var!\n\nDeğişiklikleri kaydedip diğer sekmeye geçmek istiyor musunuz?\n\n[Evet] = Değişiklikleri Kaydet\n[Hayır] = Değişiklikleri İptal Et\n[İptal] = Matriste Kal",
+            var res = ModernMessageBox.Show(
+                $"Matriste henüz kaydetmediğiniz {UnsavedMatrixChangesCount()} adet öğretmen ataması var!\n\nDeğişiklikleri kaydedip diğer sekmeye geçmek istiyor musunuz?",
                 "Kaydedilmemiş Değişiklikler",
                 MessageBoxButton.YesNoCancel,
-                MessageBoxImage.Question);
+                MessageBoxImage.Question,
+                this);
 
             if (res == MessageBoxResult.Yes)
             {
@@ -923,11 +921,12 @@ public partial class AssignmentsDialog : Window
     {
         if (HasUnsavedMatrixChanges())
         {
-            var res = MessageBox.Show(
-                $"Matriste henüz kaydetmediğiniz {UnsavedMatrixChangesCount()} adet öğretmen ataması var!\n\nKapatmadan önce bu değişiklikleri kaydetmek istiyor musunuz?\n\n[Evet] = Değişiklikleri Kaydet ve Kapat\n[Hayır] = Değişiklikleri Yok Say ve Kapat\n[İptal] = Kapatmayı İptal Et",
+            var res = ModernMessageBox.Show(
+                $"Matriste henüz kaydetmediğiniz {UnsavedMatrixChangesCount()} adet öğretmen ataması var!\n\nKapatmadan önce bu değişiklikleri kaydetmek istiyor musunuz?",
                 "Kaydedilmemiş Değişiklikler",
                 MessageBoxButton.YesNoCancel,
-                MessageBoxImage.Question);
+                MessageBoxImage.Question,
+                this);
 
             if (res == MessageBoxResult.Yes)
             {

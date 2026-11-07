@@ -19,7 +19,7 @@ public class TimetableConstraints
     // aSc GELİŞMİŞ KISITLAMA STANDARTLARI:
     // 1. Öğretmen okula geliyorsa en az 2 saat ders alsın (1 saat için okula gelmeme)
     public bool EnforceTeacherMinDailyLessons { get; set; } = true;
-    public int TeacherMinDailyLessons { get; set; } = 2;
+    public int TeacherMinDailyLessons { get; set; } = 3;
 
     // 2. Öğretmen haftalık maksimum gün sayısı (ders yükü az olanları 3-4 güne toplama)
     public bool EnforceTeacherMaxDaysPerWeek { get; set; } = true;

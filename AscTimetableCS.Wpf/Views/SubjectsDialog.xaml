@@ -194,6 +194,16 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- BLOK DERS VE DAĞITIM ESNEKLİK AYARI -->
+                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,16">
+                        <StackPanel>
+                            <CheckBox x:Name="ChkAllowFlexibleSplit" Content="✂️ Gerektiğinde Bloğu Bölmeye İzin Ver (1+1 İzni)" 
+                                      FontWeight="Bold" FontSize="13" Foreground="#0F172A" Click="ChkAllowFlexibleSplit_Click"/>
+                            <TextBlock Text="Ders 2 saatlik blok olsa dahi; öğretmen boş günleri veya aralıksız ders kısıtlamaları sıkıştığında programın kilitlenmesini ve hata vermesini önlemek için bu dersin 1+1 olarak bölünmesine izin verilir." 
+                                       FontSize="11" Foreground="#475569" TextWrapping="Wrap" Margin="24,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- ALT BUTON -->
                     <Button Content="💾 Değişiklikleri Kaydet ve Kapat" Style="{StaticResource SuccessBtn}" HorizontalAlignment="Right" Padding="16,8" FontSize="13" Click="BtnClose_Click"/>
                 </StackPanel>

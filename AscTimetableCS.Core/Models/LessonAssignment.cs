@@ -31,6 +31,9 @@ public class LessonAssignment
     // Blok dağılım şablonu (Örn: "2+2", "2+1+1", "1+1")
     public string BlockDistribution { get; set; } = "2";
 
+    // Gerektiğinde 2 saatlik blok 1+1 bölünebilir mi?
+    public bool AllowFlexibleSplit { get; set; } = false;
+
     // Parsed block lesson lengths, e.g. "2+2" -> [2, 2]
     public List<int> GetBlocks()
     {

@@ -47,6 +47,12 @@ public partial class ModernMessageBox : Window
         Close();
     }
 
+    private void BtnTertiary_Click(object sender, RoutedEventArgs e)
+    {
+        Result = MessageBoxResult.Cancel;
+        Close();
+    }
+
     public static MessageBoxResult Show(string message, string title = "Bilgi", MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage icon = MessageBoxImage.Information, Window? owner = null)
     {
         var dlg = new ModernMessageBox();
@@ -120,22 +126,33 @@ public partial class ModernMessageBox : Window
         }
 
         // Configure Buttons
-        if (buttons == MessageBoxButton.YesNo || buttons == MessageBoxButton.YesNoCancel)
+        if (buttons == MessageBoxButton.YesNoCancel)
         {
             dlg.BtnPrimary.Content = "Evet";
             dlg.BtnSecondary.Content = "Hayır";
             dlg.BtnSecondary.Visibility = Visibility.Visible;
+            dlg.BtnTertiary.Content = "İptal";
+            dlg.BtnTertiary.Visibility = Visibility.Visible;
+        }
+        else if (buttons == MessageBoxButton.YesNo)
+        {
+            dlg.BtnPrimary.Content = "Evet";
+            dlg.BtnSecondary.Content = "Hayır";
+            dlg.BtnSecondary.Visibility = Visibility.Visible;
+            dlg.BtnTertiary.Visibility = Visibility.Collapsed;
         }
         else if (buttons == MessageBoxButton.OKCancel)
         {
             dlg.BtnPrimary.Content = "Tamam";
             dlg.BtnSecondary.Content = "İptal";
             dlg.BtnSecondary.Visibility = Visibility.Visible;
+            dlg.BtnTertiary.Visibility = Visibility.Collapsed;
         }
         else
         {
             dlg.BtnPrimary.Content = "Tamam";
             dlg.BtnSecondary.Visibility = Visibility.Collapsed;
+            dlg.BtnTertiary.Visibility = Visibility.Collapsed;
         }
 
         dlg.ShowDialog();

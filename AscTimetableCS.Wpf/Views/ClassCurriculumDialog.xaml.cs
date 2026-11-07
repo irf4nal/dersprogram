@@ -320,8 +320,8 @@ public partial class ClassCurriculumDialog : Window
         var existing = _data.Assignments.FirstOrDefault(a => a.ClassId == _selectedClass.Id && a.SubjectId == subj.Id);
         if (existing != null)
         {
-            var res = MessageBox.Show($"'{_selectedClass.Name}' sınıfında '{subj.Name}' dersi ({existing.TotalHours} saat) zaten tanımlı.\nYine de eklemek istiyor musunuz?", "Mükerrer Ders Uyarısı", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (res != MessageBoxResult.Yes) return;
+            if (!ModernMessageBox.AskYesNo($"'{_selectedClass.Name}' sınıfında '{subj.Name}' dersi ({existing.TotalHours} saat) zaten tanımlı.\nYine de eklemek istiyor musunuz?", "Mükerrer Ders Uyarısı", this))
+                return;
         }
 
         string selectedRoom = CmbClassrooms.SelectedItem?.ToString() ?? "";
@@ -434,8 +434,7 @@ public partial class ClassCurriculumDialog : Window
     {
         if (sender is Button btn && btn.DataContext is ClassLessonViewModel vm)
         {
-            var res = MessageBox.Show($"'{vm.SubjectName}' ({vm.TotalHours} saat) dersini silmek istediğinize emin misiniz?", "Dersi Sil", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (res == MessageBoxResult.Yes)
+            if (ModernMessageBox.AskYesNo($"'{vm.SubjectName}' ({vm.TotalHours} saat) dersini silmek istediğinize emin misiniz?", "Dersi Sil", this))
             {
                 _data.Assignments.Remove(vm.Assignment);
                 _data.Solution?.RemoveAll(c => c.AssignmentId == vm.Assignment.Id);
@@ -497,8 +496,7 @@ public partial class ClassCurriculumDialog : Window
             return;
         }
 
-        var res = MessageBox.Show($"'{_selectedClass.Name}' sınıfına ait TÜM dersler ({classAsgns.Count} ders, {classAsgns.Sum(a => a.TotalHours)} saat) silinecektir!\nEmin misiniz?", "Tüm Dersleri Temizle", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (res == MessageBoxResult.Yes)
+        if (ModernMessageBox.AskYesNo($"'{_selectedClass.Name}' sınıfına ait TÜM dersler ({classAsgns.Count} ders, {classAsgns.Sum(a => a.TotalHours)} saat) silinecektir!\nEmin misiniz?", "Tüm Dersleri Temizle", this))
         {
             _data.Assignments.RemoveAll(a => a.ClassId == _selectedClass.Id);
             _data.Solution?.RemoveAll(c => c.ClassId == _selectedClass.Id);

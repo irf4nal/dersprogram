@@ -317,9 +317,17 @@
                                     <ColumnDefinition Width="290"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                    <CheckBox x:Name="ChkTeacherMinDaily" Content="Öğretmen Günlük Minimum Ders Saati" IsChecked="True" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A"/>
-                                    <TextBlock Text="Öğretmen bir gün okula geliyorsa o gün en az 2 saat ders alsın; sadece 1 saat için okula getirilmesini engeller." 
-                                               FontSize="11" Foreground="#64748B" Margin="22,3,10,0" TextWrapping="Wrap"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <CheckBox x:Name="ChkTeacherMinDaily" Content="Öğretmen Günlük Minimum Ders Saati:" IsChecked="True" FontWeight="SemiBold" FontSize="13" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                        <ComboBox x:Name="CmbTeacherMinDailyLessons" Margin="8,0,0,0" Padding="6,2" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" MinWidth="110">
+                                            <ComboBoxItem Content="En az 2 saat" Tag="2"/>
+                                            <ComboBoxItem Content="En az 3 saat" Tag="3" IsSelected="True"/>
+                                            <ComboBoxItem Content="En az 4 saat" Tag="4"/>
+                                            <ComboBoxItem Content="En az 5 saat" Tag="5"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <TextBlock Text="Öğretmen bir gün okula geliyorsa o gün belirlenen saatten az ders verilmez; az saat için okula getirilmesini engeller ve dersleri blok günlere toplar." 
+                                               FontSize="11" Foreground="#64748B" Margin="22,4,10,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="White" CornerRadius="6" Padding="8,6" BorderBrush="#CBD5E1" BorderThickness="1">
                                     <Grid>
@@ -1182,6 +1190,7 @@
                             <DataGridTextColumn Header="Kısa Kod" Binding="{Binding ShortCode}" IsReadOnly="True" Width="110"/>
                             <DataGridTextColumn Header="Zorluk Seviyesi (1-5)" Binding="{Binding MentalDemand}" Width="160"/>
                             <DataGridTextColumn Header="Günde Max Blok" Binding="{Binding MaxBlocksPerDay}" Width="140"/>
+                            <DataGridCheckBoxColumn Header="✂️ İhtiyaç Halinde Bloğu Böl (1+1 İzni)" Binding="{Binding AllowFlexibleSplit}" Width="260"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

@@ -29,6 +29,7 @@ public partial class SolveProgressDialog : Window
     private bool _isRunning = false;
     private bool _isClosingAllowed = false;
     private bool _acceptBestRequested = false;
+    private Task<SolverResult>? _solveTask = null;
 
     private long _lastSolutionCount = 0;
     private int _lastSolutionQuality = 0;
@@ -109,7 +110,7 @@ public partial class SolveProgressDialog : Window
         _isRunning = true;
         try
         {
-            var res = await Task.Run(() =>
+            _solveTask = Task.Run(() =>
             {
                 return _solver.Solve(
                     _data,
@@ -121,10 +122,28 @@ public partial class SolveProgressDialog : Window
                     acceptBestRequested: () => _acceptBestRequested
                 );
             });
-            Result = res;
+            Result = await _solveTask;
+        }
+        catch (OperationCanceledException)
+        {
+            Result = new SolverResult
+            {
+                Success = false,
+                Message = "Ders dağıtımı kullanıcı tarafından iptal edildi."
+            };
         }
         catch (Exception ex)
         {
+            try
+            {
+                string logDir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DagitPro", "Logs");
+                System.IO.Directory.CreateDirectory(logDir);
+                string logFile = System.IO.Path.Combine(logDir, "solver_errors.log");
+                System.IO.File.AppendAllText(logFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
+            }
+            catch { }
+
+            Console.WriteLine($"[Solver Error] {ex}");
             Result = new SolverResult
             {
                 Success = false,
@@ -134,16 +153,23 @@ public partial class SolveProgressDialog : Window
         finally
         {
             _isRunning = false;
-            _timer.Stop();
-            _stopwatch.Stop();
+            try { _timer.Stop(); } catch { }
+            try { _stopwatch.Stop(); } catch { }
         }
 
         if (_cts.IsCancellationRequested && !_acceptBestRequested)
         {
             IsCancelled = true;
             _isClosingAllowed = true;
-            DialogResult = false;
-            Close();
+            try
+            {
+                if (IsLoaded)
+                {
+                    DialogResult = false;
+                    Close();
+                }
+            }
+            catch { }
             return;
         }
 
@@ -335,42 +361,62 @@ public partial class SolveProgressDialog : Window
     private void BtnCancel_Click(object sender, RoutedEventArgs e)
     {
         _acceptBestRequested = false;
-        var ask = MessageBox.Show(
+        if (ModernMessageBox.AskYesNo(
             "Ders dağıtımı işlemi henüz tamamlanmadı.\n\nİşlemi kaydetmeden iptal etmek istediğinize emin misiniz?",
             "Dağıtımı İptal Et",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (ask == MessageBoxResult.Yes)
+            this))
         {
             CancelSolve();
         }
     }
 
-    private void CancelSolve()
+    private async void CancelSolve()
     {
+        if (IsCancelled) return;
         _acceptBestRequested = false;
-        _cts.Cancel();
+        IsCancelled = true;
         BtnCancel.IsEnabled = false;
         BtnAcceptBest.IsEnabled = false;
         TxtStageTitle.Text = "⚠️ Dağıtım İptal Ediliyor...";
         TxtStageDetail.Text = "Çözücü motoru durduruluyor, lütfen bekleyiniz...";
         TxtFooterStatus.Text = "İptal ediliyor...";
+
+        try { _cts.Cancel(); } catch { }
+        try { _timer.Stop(); } catch { }
+        try { _stopwatch.Stop(); } catch { }
+
+        if (_solveTask != null && !_solveTask.IsCompleted)
+        {
+            try
+            {
+                // Solver thread'inin temizce durmasını ve native C++ kaynaklarını serbest bırakmasını en fazla 1.2 sn bekle
+                await Task.WhenAny(_solveTask, Task.Delay(1200));
+            }
+            catch { }
+        }
+
+        _isClosingAllowed = true;
+        try
+        {
+            DialogResult = false;
+            Close();
+        }
+        catch { }
     }
 
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!_isClosingAllowed && _isRunning)
         {
-            var ask = MessageBox.Show(
+            if (ModernMessageBox.AskYesNo(
                 "Ders dağıtımı işlemi devam ediyor.\n\nDağıtımı iptal etmek istediğinize emin misiniz?",
                 "Dağıtım İptal Edilsin mi?",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (ask == MessageBoxResult.Yes)
+                this))
             {
+                _isClosingAllowed = true;
+                e.Cancel = false;
                 CancelSolve();
+                return;
             }
             e.Cancel = true;
             return;

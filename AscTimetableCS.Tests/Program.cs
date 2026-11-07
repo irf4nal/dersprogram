@@ -11,12 +11,56 @@ if (args.Length > 0 && args.Contains("--teacher-tests"))
     return;
 }
 
+if (args.Length > 0 && args.Contains("--diagnose-fast"))
+{
+    string fPath = args.FirstOrDefault(a => a != "--diagnose-fast" && File.Exists(a)) ?? @"C:\Users\irfan\Documents\DagitPro\Osmanlı Ortaokulu_Ders_Programi.json";
+    RunFastDiagnosis(fPath);
+    return;
+}
+
+if (args.Length > 0 && args.Contains("--stage30"))
+{
+    RunStage30();
+    return;
+}
+
+if (args.Length > 0 && args.Contains("--test-flex"))
+{
+    string path = args.FirstOrDefault(a => a != "--test-flex" && File.Exists(a)) ?? "AscTimetableCS/test_flex.json";
+    var d = JsonSerializer.Deserialize<TimetableData>(File.ReadAllText(path))!;
+    var testSolver = new TimetableSolver();
+    var testRes = testSolver.Solve(d);
+    Console.WriteLine($"SOLVER SUCCESS: {testRes.Success}");
+    Console.WriteLine($"SOLVER MESSAGE:\n{testRes.Message}");
+    foreach (var t in d.Teachers)
+    {
+        var activeDays = testRes.Cells.Where(c => c.TeacherId == t.Id).Select(c => c.Day).Distinct().OrderBy(x => x).ToList();
+        int th = d.Assignments.Where(a => a.TeacherId == t.Id).Sum(a => a.TotalHours);
+        Console.WriteLine($"Teacher {t.Name}: TotalHours={th}, Pref={t.PreferredFreeDay}, Flex={t.FlexibleFreeDaysCount}, MaxDays={t.MaxDaysPerWeek}, MaxHours={t.MaxHoursPerDay} -> ActiveDays={activeDays.Count} [{string.Join(",", activeDays)}]");
+    }
+    return;
+}
+
+if (args.Length > 0 && args.Contains("--test-ai"))
+{
+    var ai = new AscTimetableCS.AI.GeminiAIService();
+    var testData = TimetableData.CreateSampleData();
+    Console.WriteLine("AI servisi test ediliyor...");
+    var conn = await ai.TestConnectionAsync();
+    Console.WriteLine($"TestConnectionAsync: success={conn.success}, msg={conn.message}");
+    var resp = await ai.ProcessPromptAsync("Program neden dağıtılamadı?", testData);
+    Console.WriteLine($"ProcessPromptAsync:\n{resp.ReplyMessage}");
+    return;
+}
+
 Console.WriteLine("==================================================================");
 Console.WriteLine("DagitPro - Gerçek Okul Verisi (kkk.zip) Doğrulama Testi");
 Console.WriteLine("==================================================================\n");
 
 string jsonPath = "user_saved_project.json";
-if (!File.Exists(jsonPath))
+if (args.Length > 0 && File.Exists(args[0]))
+    jsonPath = args[0];
+else if (!File.Exists(jsonPath))
     jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Yanikagil_Ortaokulu.json");
 if (!File.Exists(jsonPath))
     jsonPath = Path.Combine(Directory.GetCurrentDirectory(), "Yanikagil_Ortaokulu.json");
@@ -104,12 +148,38 @@ Console.WriteLine("2. AŞAMA: GOOGLE OR-TOOLS CP-SAT İLE SIFIRDAN OTOMATİK DA�
 Console.WriteLine("==================================================================");
 Console.WriteLine("Yanıkağıl Ortaokulu verisi ile matematiksel model çözülüyor...");
 
+if (args.Contains("--gap100"))
+{
+    data.Constraints.MaxConsecutiveGapsWeight = 100;
+    Console.WriteLine("--> MaxConsecutiveGapsWeight = 100 (%100 ZORUNLU) OLARAK TEST EDİLİYOR!");
+}
+
+if (args.Contains("--min3"))
+{
+    data.Constraints.TeacherMinDailyLessons = 3;
+    data.Constraints.EnforceTeacherMinDailyLessons = true;
+    data.Constraints.TeacherMinDailyLessonsWeight = 90;
+    Console.WriteLine("--> TeacherMinDailyLessons = 3 (En az 3 saat kuralı) TEST EDİLİYOR!");
+}
+
 var solver = new TimetableSolver();
-var result = solver.Solve(data);
+var result = solver.Solve(data, onProgress: p =>
+{
+    if (p.SolutionCount > 0)
+    {
+        Console.WriteLine($"  [Çözüm #{p.SolutionCount}] Kalite: %{p.QualityScore} | Obj: {p.BestObjectiveValue:F0} | {p.Detail}");
+    }
+    else
+    {
+        Console.WriteLine($"  [{p.Percent}%] {p.Stage}: {p.Detail}");
+    }
+});
 
 Console.WriteLine($"\nÇözüm Durumu : {(result.Success ? "BAŞARILI ✓" : "BAŞARISIZ ✗")}");
 Console.WriteLine($"Çözüm Süresi : {result.SolveDurationSeconds} saniye");
 Console.WriteLine($"Mesaj        : {result.Message}\n");
+Console.WriteLine("--- CP-SAT STATS ---");
+Console.WriteLine(result.ResponseStats);
 
 if (!result.Success)
 {
@@ -227,6 +297,29 @@ if (result.Success)
                 Console.ResetColor();
             }
         }
+        else if (t.FlexibleFreeDaysCount > 0)
+        {
+            var taughtDays = result.Cells.Where(c => c.TeacherId == t.Id).Select(c => c.Day).Distinct().ToList();
+            int emptyDays = data.Constraints.DaysPerWeek - taughtDays.Count;
+            if (emptyDays >= t.FlexibleFreeDaysCount)
+            {
+                Console.ForegroundColor = ConsoleColor.Green;
+                Console.WriteLine($"  ✓ {t.Name,-20} : Esnek Boş Gün = {t.FlexibleFreeDaysCount} Gün -> {emptyDays} Gün Boş (BAŞARILI!)");
+                Console.ResetColor();
+            }
+            else
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"  ✗ {t.Name,-20} : Esnek Boş Gün = {t.FlexibleFreeDaysCount} Gün -> {emptyDays} Gün Boş KALDI (İHLAL!)");
+                Console.ResetColor();
+            }
+        }
+        else
+        {
+            var taughtDays = result.Cells.Where(c => c.TeacherId == t.Id).Select(c => c.Day).Distinct().ToList();
+            int emptyDays = data.Constraints.DaysPerWeek - taughtDays.Count;
+            Console.WriteLine($"  ℹ {t.Name,-20} : Boş Gün Talebi Yok -> {emptyDays} Gün Boş, {taughtDays.Count} Gün Ders");
+        }
     }
 
     Console.WriteLine("\n--- SINIFLARIN GÜNLÜK DERS DAĞILIM DENGESİ KONTROLÜ ---");
@@ -256,31 +349,47 @@ if (result.Success)
         Console.ResetColor();
     }
 
-    Console.WriteLine("\n--- ÖĞRETMEN GÜNLÜK MİNİMUM 2 SAAT KONTROLÜ (1 SAAT TEK DERSE GELMEME) ---");
-    bool minDailyPassed = true;
+    int targetMinDaily = data.Constraints.TeacherMinDailyLessons > 0 ? data.Constraints.TeacherMinDailyLessons : 3;
+    Console.WriteLine($"\n--- ÖĞRETMEN GÜNLÜK MİNİMUM DERS KONTROLÜ (HEDEF: EN AZ {targetMinDaily} SAAT) ---");
+    int oneHourDays = 0;
+    int twoHourDays = 0;
     foreach (var t in data.Teachers)
     {
+        int totalHours = data.Assignments.Where(a => a.TeacherId == t.Id).Sum(a => a.TotalHours);
         for (int d = 0; d < data.Constraints.DaysPerWeek; d++)
         {
             int lessonsOnDay = result.Cells.Count(cell => cell.TeacherId == t.Id && cell.Day == d);
             if (lessonsOnDay == 1)
             {
-                minDailyPassed = false;
+                oneHourDays++;
                 Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"  ⚠️ {t.Name} {TimeSlot.DayNames[d]} günü sadece 1 saat derse giriyor.");
+                Console.WriteLine($"  ⚠️ {t.Name,-20} {TimeSlot.DayNames[d],-10}: Sadece 1 SAAT ders (Toplam yük: {totalHours}s)");
+                Console.ResetColor();
+            }
+            else if (lessonsOnDay == 2 && targetMinDaily >= 3 && totalHours >= 6)
+            {
+                twoHourDays++;
+                Console.ForegroundColor = ConsoleColor.DarkYellow;
+                Console.WriteLine($"  ℹ️ {t.Name,-20} {TimeSlot.DayNames[d],-10}: Sadece 2 SAAT ders (Toplam yük: {totalHours}s)");
                 Console.ResetColor();
             }
         }
     }
-    if (minDailyPassed)
+    if (oneHourDays == 0 && twoHourDays == 0)
     {
         Console.ForegroundColor = ConsoleColor.Green;
-        Console.WriteLine("  ✓ MİNİMUM DERS KURALI GEÇTİ: Hiçbir öğretmen sadece 1 saat ders için okula çağrılmadı (En az 2 saat ders)!");
+        Console.WriteLine($"  ✓ MİNİMUM DERS KURALI GEÇTİ: Hiçbir öğretmen {targetMinDaily} saatin altında derse çağrılmadı!");
         Console.ResetColor();
+    }
+    else
+    {
+        Console.WriteLine($"  -> Özet: 1 saatlik gün sayısı = {oneHourDays}, 2 saatlik gün sayısı = {twoHourDays}");
     }
 
     Console.WriteLine("\n--- ÖĞRETMEN BOŞLUK (PENCERE) VE KALİTE SKORU ---");
     int totalGaps = 0;
+    int daysWithMultiGaps = 0;
+    int maxGapsInSingleDay = 0;
     foreach (var t in data.Teachers)
     {
         for (int d = 0; d < data.Constraints.DaysPerWeek; d++)
@@ -290,14 +399,24 @@ if (result.Success)
             {
                 int minHour = teacherDaySlots.Min();
                 int maxHour = teacherDaySlots.Max();
+                int dayGaps = 0;
                 for (int h = minHour; h <= maxHour; h++)
                 {
-                    if (!teacherDaySlots.Contains(h)) totalGaps++;
+                    if (!teacherDaySlots.Contains(h)) dayGaps++;
                 }
+                totalGaps += dayGaps;
+                if (dayGaps > 1)
+                {
+                    daysWithMultiGaps++;
+                    Console.WriteLine($"  [FAZLA BOŞLUK] {t.Name,-20} {TimeSlot.DayNames[d],-10}: Günde {dayGaps} saat boşluk!");
+                }
+                if (dayGaps > maxGapsInSingleDay) maxGapsInSingleDay = dayGaps;
             }
         }
     }
-    Console.WriteLine($"  • Tüm okul genelinde toplam tek saatlik pencere (boşluk): {totalGaps} saat (Sıkılaştırılmış ve optimize edilmiş).");
+    Console.WriteLine($"  • Tüm okul genelinde toplam boşluk (pencere): {totalGaps} saat");
+    Console.WriteLine($"  • Günde 2 veya daha fazla boşluk olan öğretmen-gün sayısı: {daysWithMultiGaps}");
+    Console.WriteLine($"  • Bir günde bir öğretmene düşen en fazla boşluk: {maxGapsInSingleDay} saat");
 
     Console.WriteLine(string.Format("{0,-10} | {1,-14} | {2,-14} | {3,-14} | {4,-14} | {5,-14}", "Saat", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"));
     Console.WriteLine(new string('-', 88));
@@ -329,11 +448,17 @@ if (result.Success)
         Console.WriteLine(string.Format("{0,-10} | {1,-14} | {2,-14} | {3,-14} | {4,-14} | {5,-14}", row.ToArray()));
     }
 
+    if (!args.Contains("--stage3"))
+    {
+        Console.WriteLine("\n[BİLGİ] Aşama 2 başarıyla tamamlandı. Detaylı analiz yukarıdadır.");
+        return;
+    }
+
     // 3. AŞAMA: ÖĞRETMEN BOŞ GÜN TERCIHI TESTI
     Console.WriteLine("\n==================================================================");
     Console.WriteLine("3. AŞAMA: ÖĞRETMEN BOŞ GÜN TERCİHİ KISITLAMA TESTİ");
     Console.WriteLine("==================================================================");
-    var freeDayTeacher = data.Teachers.First(t => t.Name.Contains("İRFAN"));
+    var freeDayTeacher = data.Teachers.FirstOrDefault(t => t.Name.Contains("İRFAN", StringComparison.OrdinalIgnoreCase)) ?? data.Teachers[0];
     freeDayTeacher.PreferredFreeDay = 4; // Cuma boş gün
     Console.WriteLine($"{freeDayTeacher.Name} için 'Cuma' günü BOŞ GÜN olarak ayarlandı.");
     
@@ -1755,6 +1880,10 @@ else
 // ==================================================================
 // 30. AŞAMA: ÖĞRETMENE ÖZEL KISITLAMALARIN (TEACHER-SPECIFIC CONSTRAINTS) TESTİ
 // ==================================================================
+RunStage30();
+
+static void RunStage30()
+{
 Console.WriteLine("\n==================================================================");
 Console.WriteLine("30. AŞAMA: ÖĞRETMENE ÖZEL KISITLAMALARIN DOĞRULANMASI (TEACHER CUSTOM CONSTRAINTS)");
 Console.WriteLine("==================================================================");
@@ -1771,7 +1900,8 @@ var customTestData = new TimetableData
         AllowClassGaps = true, // Sınıf serbest, öğretmen kısıtlarına odaklanıyoruz
         MaxConsecutiveGaps = 2, // Genel Kural: 2 saat boşluğa izin verilsin
         MaxConsecutiveGapsWeight = 100,
-        EnforceTeacherMaxDaysPerWeek = false // Genel Kural: Gün toplama genel olarak kapalı
+        EnforceTeacherMaxDaysPerWeek = false, // Genel Kural: Gün toplama genel olarak kapalı
+        EnforceClassDailyBalance = false // Sınıf dengesi değil, öğretmen kısıtları test ediliyor
     }
 };
 
@@ -1886,8 +2016,9 @@ if (customTestSuccess)
 else
 {
     Console.ForegroundColor = ConsoleColor.Red;
-    Console.WriteLine($"✗ HATA: Öğretmene özel kısıtlama testi başarısız oldu! Başarılı={customResult.Success}");
+    Console.WriteLine($"✗ HATA: Öğretmene özel kısıtlama testi başarısız oldu! Başarılı={customResult.Success}\nMesaj:\n{customResult.Message}");
     Console.ResetColor();
+}
 }
 
 Console.WriteLine("\n==================================================================");
@@ -1901,14 +2032,14 @@ static void RunAllTeacherCustomConstraintTests()
     Console.WriteLine("==================================================================\n");
 
     int passed = 0;
-    int total = 9;
+    int total = 10;
 
     // -------------------------------------------------------------
     // TEST 1: Haftalık Tercih Edilen Boş Gün (PreferredFreeDay = Cuma)
     // -------------------------------------------------------------
     try
     {
-        Console.WriteLine("[TEST 1/9] Tercih Edilen Boş Gün (Cuma İzinli):");
+        Console.WriteLine("[TEST 1/10] Tercih Edilen Boş Gün (Cuma İzinli):");
         var d = new TimetableData { SchoolName = "Test 1" };
         d.Constraints.DaysPerWeek = 5;
         d.Constraints.HoursPerDay = 6;
@@ -1931,6 +2062,52 @@ static void RunAllTeacherCustomConstraintTests()
         {
             Console.ForegroundColor = ConsoleColor.Red;
             Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Cuma günü ders var={hasFridayLesson}\n");
+            Console.ResetColor();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"  ✗ HATA: {ex.Message}\n");
+        Console.ResetColor();
+    }
+
+    // -------------------------------------------------------------
+    // TEST 1.1: Esnek Boş Gün (Mümkün Olan 1 Gün, 16 Saat Ders)
+    // -------------------------------------------------------------
+    try
+    {
+        Console.WriteLine("[TEST 1.1/10] Esnek Boş Gün (Mümkün Olan 1 Gün, 16 Saat Ders):");
+        var d = new TimetableData { SchoolName = "Test 1.1" };
+        d.Constraints.DaysPerWeek = 5;
+        d.Constraints.HoursPerDay = 7;
+        d.Constraints.EnforceClassDailyBalance = false;
+        d.Constraints.MaxConsecutiveGapsWeight = 80;
+        d.Constraints.EnforceMinDaySpanBetweenBlocks = false;
+        var t = new Teacher { Id = "t_flex", Name = "Fatma Hoca" };
+        t.PreferredFreeDayName = "Mümkün Olan 1 Gün";
+        var c1 = new SchoolClass { Id = "c1", Name = "5-A", GradeLevel = 5 };
+        var c2 = new SchoolClass { Id = "c2", Name = "5-B", GradeLevel = 5 };
+        var s = new Subject { Id = "s1", Name = "Matematik" };
+        d.Teachers.Add(t); d.Classes.Add(c1); d.Classes.Add(c2); d.Subjects.Add(s);
+        d.Assignments.Add(new LessonAssignment { Id = "a1", TeacherId = t.Id, ClassId = c1.Id, SubjectId = s.Id, TotalHours = 8, BlockDistribution = "2+2+2+2" });
+        d.Assignments.Add(new LessonAssignment { Id = "a2", TeacherId = t.Id, ClassId = c2.Id, SubjectId = s.Id, TotalHours = 8, BlockDistribution = "2+2+2+2" });
+
+        var res = new TimetableSolver().Solve(d);
+        var activeDays = res.Cells.Where(cell => cell.TeacherId == t.Id).Select(cell => cell.Day).Distinct().ToList();
+        int freeDaysCount = 5 - activeDays.Count;
+        if (res.Success && freeDaysCount >= 1)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine($"  ✓ BAŞARILI: 16 saat ders {activeDays.Count} güne yerleşti, öğretmene {freeDaysCount} tam gün boşluk sağlandı!\n");
+            Console.ResetColor();
+            passed++;
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Aktif Günler={activeDays.Count}, Boş Gün={freeDaysCount} (Hedef: En az 1 gün boş)");
+            Console.WriteLine($"  Detay: {res.Message}\n");
             Console.ResetColor();
         }
     }
@@ -2071,7 +2248,7 @@ static void RunAllTeacherCustomConstraintTests()
         else
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, İlk Saat Var={hasFirst}, Son Saat Var={hasLast}\n");
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, İlk Saat Var={hasFirst}, Son Saat Var={hasLast}\n  Mesaj: {res.Message}\n");
             Console.ResetColor();
         }
     }
@@ -2130,7 +2307,7 @@ static void RunAllTeacherCustomConstraintTests()
         else
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Min Saat Kuralı={minHoursSatisfied}\n");
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Min Saat Kuralı={minHoursSatisfied}\n  Mesaj: {res.Message}\n");
             Console.ResetColor();
         }
     }
@@ -2250,7 +2427,7 @@ static void RunAllTeacherCustomConstraintTests()
         else
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Bitişik Değil={notAdjacent}\n");
+            Console.WriteLine($"  ✗ BAŞARISIZ: Çözüm={res.Success}, Bitişik Değil={notAdjacent}\n  Mesaj: {res.Message}\n");
             Console.ResetColor();
         }
     }
@@ -2380,6 +2557,224 @@ static void RunAllTeacherCustomConstraintTests()
     }
     Console.ResetColor();
     Console.WriteLine("==================================================================");
+}
+
+static void RunFastDiagnosis(string path)
+{
+    Console.WriteLine("==================================================================");
+    Console.WriteLine($"HIZLI TANI TESTİ: {Path.GetFileName(path)}");
+    Console.WriteLine("==================================================================\n");
+
+    if (!File.Exists(path))
+    {
+        Console.WriteLine($"HATA: Dosya bulunamadı -> {path}");
+        return;
+    }
+
+    string json = File.ReadAllText(path);
+    var data = JsonSerializer.Deserialize<TimetableData>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+    if (data == null)
+    {
+        Console.WriteLine("HATA: JSON okunamadı!");
+        return;
+    }
+
+    Console.WriteLine($"Okul: {data.SchoolName} | Sınıf: {data.Classes.Count} | Öğretmen: {data.Teachers.Count} | Atama: {data.Assignments.Count} ({data.Assignments.Sum(a => a.TotalHours)} saat)");
+
+    // 1. PreFlightValidator
+    var validator = new PreFlightValidator();
+    var report = validator.Validate(data);
+    Console.WriteLine($"\n[1. PreFlightValidator]: CanSolve={report.CanSolve}, Hatalar={report.ErrorCount}, Uyarılar={report.WarningCount}");
+    foreach (var item in report.Items.Where(i => i.Severity == PreFlightSeverity.Error || i.Severity == PreFlightSeverity.Warning))
+    {
+        Console.WriteLine($"  [{item.Severity}] {item.Title}: {item.Message}");
+    }
+
+    var solver = new TimetableSolver();
+
+    if (data.Solution != null && data.Solution.Count == 840)
+    {
+        Console.WriteLine("\n==================================================================");
+        Console.WriteLine("MEVCUT KAYITLI ÇÖZÜMÜN DETAYLI ANALİZİ VE METRİKLERİ");
+        Console.WriteLine("==================================================================");
+        var existingMetrics = TimetableSolver.EvaluateConstraintMetrics(data, data.Solution, 5, 7);
+        foreach (var m in existingMetrics)
+        {
+            Console.WriteLine($"   {m.Icon} {m.Name,-38}: Hedef: {m.TargetText,-15} | Sağlanan: %{m.AchievedPercent,-3} | {m.StatusText}");
+        }
+
+        var teacherLessons = new Dictionary<(string, int), List<int>>();
+        foreach (var cell in data.Solution)
+        {
+            if (string.IsNullOrEmpty(cell.TeacherId)) continue;
+            var key = (cell.TeacherName, cell.Day);
+            if (!teacherLessons.ContainsKey(key)) teacherLessons[key] = new List<int>();
+            teacherLessons[key].Add(cell.Hour);
+        }
+        int oneHourDays = 0, twoHourDays = 0, consecGapViolations = 0, totalGaps = 0;
+        foreach (var kvp in teacherLessons)
+        {
+            var hrs = kvp.Value.OrderBy(h => h).ToList();
+            if (hrs.Count == 1) { oneHourDays++; }
+            else if (hrs.Count == 2) { twoHourDays++; }
+            if (hrs.Count > 1)
+            {
+                int span = hrs.Last() - hrs.First() + 1;
+                int gaps = span - hrs.Count;
+                totalGaps += gaps;
+                int maxConsec = 0, curConsec = 0;
+                for (int h = hrs.First(); h <= hrs.Last(); h++)
+                {
+                    if (!hrs.Contains(h)) { curConsec++; if (curConsec > maxConsec) maxConsec = curConsec; }
+                    else curConsec = 0;
+                }
+                if (maxConsec > 1 || gaps > 1)
+                {
+                    consecGapViolations++;
+                    Console.WriteLine($"   [BOŞLUK]: {kvp.Key.Item1} Gün {kvp.Key.Item2} -> [{string.Join(",", hrs)}], Toplam Boşluk: {gaps}, MaxArdışık: {maxConsec}");
+                }
+            }
+        }
+        Console.WriteLine($"   [Özet]: 1 Saatlik Gün = {oneHourDays}, 2 Saatlik Gün = {twoHourDays}, Boşluk İhlali Gün = {consecGapViolations}, Toplam Boşluk = {totalGaps}\n");
+
+        Console.WriteLine("--- 2 SAATLİK GÜNÜ OLAN ÖĞRETMENLERİN HAFTALIK DAĞILIMI ---");
+        foreach (var t in data.Teachers)
+        {
+            var dayCounts = new int[5];
+            for (int d = 0; d < 5; d++)
+                dayCounts[d] = teacherLessons.TryGetValue((t.Name, d), out var l) ? l.Count : 0;
+            if (dayCounts.Any(c => c == 2))
+            {
+                int tot = data.Assignments.Where(a => a.TeacherId == t.Id).Sum(a => a.TotalHours);
+                Console.WriteLine($"   {t.Name,-20}: Toplam {tot}s | Günler: [Pzt:{dayCounts[0]}, Sal:{dayCounts[1]}, Çar:{dayCounts[2]}, Per:{dayCounts[3]}, Cum:{dayCounts[4]}] | BoşGün: {t.PreferredFreeDay}");
+            }
+        }
+
+        Console.WriteLine("\n--- BOŞLUKLU GÜNLERİN DERS AYRINTILARI ---");
+        foreach (var kvp in teacherLessons)
+        {
+            var hrs = kvp.Value.OrderBy(h => h).ToList();
+            if (hrs.Count > 1)
+            {
+                int span = hrs.Last() - hrs.First() + 1;
+                int gaps = span - hrs.Count;
+                if (gaps > 0)
+                {
+                    var tName = kvp.Key.Item1;
+                    var day = kvp.Key.Item2;
+                    var dayCells = data.Solution.Where(c => c.TeacherName == tName && c.Day == day).OrderBy(c => c.Hour).ToList();
+                    string details = string.Join(", ", dayCells.Select(c => $"Saat {c.Hour}: {c.ClassName} ({c.SubjectName})"));
+                    Console.WriteLine($"   {tName,-18} Gün {day} -> [{string.Join(",", hrs)}] | {details}");
+                }
+            }
+        }
+    }
+
+    void RunTest(string testName, Action<TimetableData> mutate, int timeout = 15, bool ignorePenalties = false)
+    {
+        Console.WriteLine($"\n--- TEST: {testName} (Zaman Aşımı: {timeout}s) ---");
+        var clone = JsonSerializer.Deserialize<TimetableData>(JsonSerializer.Serialize(data))!;
+        clone.Constraints.SolverTimeoutSeconds = timeout;
+        mutate(clone);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var res = solver.Solve(clone, enableDiagnostic: false, onProgress: p =>
+        {
+            if (p.HasFeasibleSolution)
+                Console.WriteLine($"   -> Çözüm bulundu: Çözüm #{p.SolutionCount}, Skor: %{p.QualityScore}");
+        }, ignorePenalties: ignorePenalties);
+        sw.Stop();
+        Console.WriteLine($"   Sonuç: {(res.Success ? "BAŞARILI ✓" : "BAŞARISIZ ✗")} ({sw.Elapsed.TotalSeconds:F2} sn) | Hücreler: {res.Cells.Count}/840 | Status: {res.Status} - {res.Message}");
+        if (res.Success)
+        {
+            int conflicts = 0;
+            for (int i = 0; i < res.Cells.Count; i++)
+            {
+                for (int j = i + 1; j < res.Cells.Count; j++)
+                {
+                    var c1 = res.Cells[i];
+                    var c2 = res.Cells[j];
+                    if (c1.Day == c2.Day && c1.Hour == c2.Hour)
+                    {
+                        if (c1.TeacherId == c2.TeacherId && !string.IsNullOrEmpty(c1.TeacherId))
+                        {
+                            conflicts++;
+                            Console.WriteLine($"   [ÇAKIŞMA DETAYI]: Öğretmen {c1.TeacherName} Gün {c1.Day} Saat {c1.Hour} | Sınıf1: {c1.ClassName} ({c1.SubjectName}), Sınıf2: {c2.ClassName} ({c2.SubjectName})");
+                        }
+                        if (c1.ClassId == c2.ClassId && !string.IsNullOrEmpty(c1.ClassId))
+                        {
+                            conflicts++;
+                            Console.WriteLine($"   [ÇAKIŞMA DETAYI]: Sınıf {c1.ClassName} Gün {c1.Day} Saat {c1.Hour} | Öğr1: {c1.TeacherName} ({c1.SubjectName}), Öğr2: {c2.TeacherName} ({c2.SubjectName})");
+                        }
+                    }
+                }
+            }
+            Console.WriteLine($"   [Çakışma Kontrolü]: {conflicts} çakışma (0 olması beklenir)");
+
+            var teacherLessons = new Dictionary<(string, int), List<int>>();
+            foreach (var cell in res.Cells)
+            {
+                if (string.IsNullOrEmpty(cell.TeacherId)) continue;
+                var key = (cell.TeacherName, cell.Day);
+                if (!teacherLessons.ContainsKey(key)) teacherLessons[key] = new List<int>();
+                teacherLessons[key].Add(cell.Hour);
+            }
+            int oneHourDays = 0;
+            int twoHourDays = 0;
+            int consecGapViolations = 0;
+            int totalGaps = 0;
+            foreach (var kvp in teacherLessons)
+            {
+                var hrs = kvp.Value.OrderBy(h => h).ToList();
+                if (hrs.Count == 1) { oneHourDays++; Console.WriteLine($"   [1 SAAT GÜN]: {kvp.Key.Item1} Gün {kvp.Key.Item2}"); }
+                else if (hrs.Count == 2) { twoHourDays++; Console.WriteLine($"   [2 SAAT GÜN]: {kvp.Key.Item1} Gün {kvp.Key.Item2} -> [{string.Join(",", hrs)}]"); }
+
+                if (hrs.Count > 1)
+                {
+                    int span = hrs.Last() - hrs.First() + 1;
+                    int gaps = span - hrs.Count;
+                    totalGaps += gaps;
+                    int maxConsec = 0, curConsec = 0;
+                    for (int h = hrs.First(); h <= hrs.Last(); h++)
+                    {
+                        if (!hrs.Contains(h)) { curConsec++; if (curConsec > maxConsec) maxConsec = curConsec; }
+                        else curConsec = 0;
+                    }
+                    if (maxConsec > 1 || gaps > 1)
+                    {
+                        consecGapViolations++;
+                        Console.WriteLine($"   [BOŞLUK İHLALİ]: {kvp.Key.Item1} Gün {kvp.Key.Item2} -> [{string.Join(",", hrs)}], Toplam Boşluk: {gaps}, Ardışık: {maxConsec}");
+                    }
+                }
+            }
+            Console.WriteLine($"   [Analiz]: 1 Saatlik Gün = {oneHourDays}, 2 Saatlik Gün = {twoHourDays}, Boşluk İhlali Olan Gün = {consecGapViolations}, Toplam Boşluk = {totalGaps}");
+
+            var metrics = TimetableSolver.EvaluateConstraintMetrics(data, res.Cells, 5, 7);
+            Console.WriteLine("\n--- KOŞUL MEMNUNİYET ORANLARI (METRİKLER) ---");
+            foreach (var m in metrics)
+            {
+                Console.WriteLine($"   {m.Icon} {m.Name,-38}: Hedef: {m.TargetText,-15} | Sağlanan: %{m.AchievedPercent,-3} | {m.StatusText}");
+            }
+
+            if (conflicts == 0 && res.Cells.Count == 840)
+            {
+                data.Solution = res.Cells;
+                string updatedJson = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(path, updatedJson);
+                Console.WriteLine($"\n✓ [BAŞARIYLA KAYDEDİLDİ]: Dağıtılan 840 saatlik kusursuz program '{path}' dosyasına kaydedildi!");
+            }
+        }
+    }
+
+    // RunTest("Orijinal Veri (İki Aşamalı Çözücü ile)", c => { 
+    //     // c.Constraints.MaxConsecutiveGapsWeight = 100;
+    // }, timeout: 35, ignorePenalties: false);
+    // return;
+
+    Console.WriteLine("\n--- TEST: ORİJİNAL VERİ DEĞİŞTİRİLMEDEN (HIZLI TANI TESTİ - 35s) ---");
+    RunTest("Orijinal Veri (35s Zaman Aşımı)", c =>
+    {
+        // Hiçbir veriyi değiştirme! Olduğu gibi çöz!
+    }, timeout: 35);
 }
 
 

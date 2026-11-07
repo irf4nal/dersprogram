@@ -116,7 +116,8 @@
             <!-- 3. ALT EYLEM BUTONLARI -->
             <Border Grid.Row="2" Background="#F8FAFC" CornerRadius="0,0,12,12" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="16,12">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="BtnSecondary" Content="İptal" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" Click="BtnSecondary_Click" Visibility="Collapsed"/>
+                    <Button x:Name="BtnTertiary" Content="İptal" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" Click="BtnTertiary_Click" Visibility="Collapsed"/>
+                    <Button x:Name="BtnSecondary" Content="Hayır" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" Click="BtnSecondary_Click" Visibility="Collapsed"/>
                     <Button x:Name="BtnPrimary" Content="Tamam" Style="{StaticResource PrimaryBtn}" Click="BtnPrimary_Click" IsDefault="True"/>
                 </StackPanel>
             </Border>

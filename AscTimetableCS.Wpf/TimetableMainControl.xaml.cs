@@ -31,6 +31,25 @@ public partial class TimetableMainControl : UserControl
     private Services.TrayIconManager? _trayManager;
     private bool _isExplicitExit = false;
 
+    private static readonly Dictionary<string, Brush> _brushCache = new();
+    private static Brush GetCachedBrush(string? hex, Brush fallback)
+    {
+        if (string.IsNullOrWhiteSpace(hex)) return fallback;
+        if (_brushCache.TryGetValue(hex, out var brush)) return brush;
+        try
+        {
+            var color = (Color)ColorConverter.ConvertFromString(hex);
+            var b = new SolidColorBrush(color);
+            b.Freeze();
+            _brushCache[hex] = b;
+            return b;
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
+
     public TimetableMainControl()
     {
         InitializeComponent();
@@ -326,18 +345,60 @@ public partial class TimetableMainControl : UserControl
             {
                 string json = System.IO.File.ReadAllText(path);
                 using var doc = System.Text.Json.JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("IsAiEnabled", out var enabledProp))
+                {
+                    _aiService.IsAiEnabled = enabledProp.GetBoolean();
+                }
+
                 if (doc.RootElement.TryGetProperty("GeminiApiKey", out var keyProp))
                 {
                     string? key = keyProp.GetString();
                     if (!string.IsNullOrWhiteSpace(key))
                     {
                         _aiService.SetApiKey(key);
-                        TxtStatus.Text = "✓ Gemini AI Bulut Motoru aktif.";
                     }
                 }
             }
+
+            UpdateAiStatusHeader();
         }
         catch { }
+    }
+
+    private void UpdateAiStatusHeader()
+    {
+        if (TxtAiStatusHeader != null)
+        {
+            if (_aiService.IsAiEnabled && _aiService.HasApiKey)
+            {
+                TxtAiStatusHeader.Text = "Gemini Flash (Bulut AI Aktif)";
+            }
+            else if (!_aiService.IsAiEnabled)
+            {
+                TxtAiStatusHeader.Text = "Yapay Zeka Kapalı (Yerel Motor)";
+            }
+            else
+            {
+                TxtAiStatusHeader.Text = "Yerel Akıllı Analiz Motoru";
+            }
+        }
+    }
+
+    private void BtnAiConfig_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Views.AiSettingsDialog(_aiService) { Owner = GetParentWindow() };
+        if (dlg.ShowDialog() == true)
+        {
+            UpdateAiStatusHeader();
+            if (_aiService.IsAiEnabled && _aiService.HasApiKey)
+            {
+                TxtStatus.Text = "✓ Gemini AI Bulut Motoru yapılandırıldı ve aktif edildi.";
+            }
+            else
+            {
+                TxtStatus.Text = "✓ Yapay Zeka ayarları güncellendi (Yerel analiz devrede).";
+            }
+        }
     }
 
     private void TxtSearchEntity_TextChanged(object sender, TextChangedEventArgs e)
@@ -462,6 +523,33 @@ public partial class TimetableMainControl : UserControl
 
         int totalDays = GetDisplayedDaysCount();
 
+        // O(1) Çizelge Hücre Eşleştirme Sözlüğü (Performans İyileştirmesi)
+        var currentClass = _isClassView ? _data.Classes.FirstOrDefault(c => c.Name == _selectedEntityName) : null;
+        var currentTeacher = !_isClassView ? _data.Teachers.FirstOrDefault(t => t.Name == _selectedEntityName) : null;
+
+        var cellLookup = new Dictionary<(int Day, int Hour), ScheduleCell>();
+        if (_data.Solution != null && _data.Solution.Count > 0)
+        {
+            foreach (var sc in _data.Solution)
+            {
+                bool match = false;
+                if (_isClassView)
+                {
+                    match = (currentClass != null && sc.ClassId == currentClass.Id)
+                         || string.Equals(sc.ClassName, _selectedEntityName, StringComparison.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    match = (currentTeacher != null && !string.IsNullOrEmpty(sc.TeacherId) && sc.TeacherId == currentTeacher.Id)
+                         || string.Equals(sc.TeacherName, _selectedEntityName, StringComparison.OrdinalIgnoreCase);
+                }
+                if (match)
+                {
+                    cellLookup[(sc.Day, sc.Hour)] = sc;
+                }
+            }
+        }
+
         // 1. GÜN BAŞLIKLARI (ÜST SATIR)
         var cornerHeader = new Border
         {
@@ -557,21 +645,7 @@ public partial class TimetableMainControl : UserControl
                     continue;
                 }
 
-                ScheduleCell? cell = null;
-                if (_isClassView)
-                {
-                    var currentClass = _data.Classes.FirstOrDefault(c => c.Name == _selectedEntityName);
-                    cell = _data.Solution.FirstOrDefault(c => 
-                        ((currentClass != null && c.ClassId == currentClass.Id) || string.Equals(c.ClassName, _selectedEntityName, StringComparison.OrdinalIgnoreCase))
-                        && c.Day == d && c.Hour == h);
-                }
-                else
-                {
-                    var currentTeacher = _data.Teachers.FirstOrDefault(t => t.Name == _selectedEntityName);
-                    cell = _data.Solution.FirstOrDefault(c => 
-                        ((currentTeacher != null && !string.IsNullOrEmpty(c.TeacherId) && c.TeacherId == currentTeacher.Id) || string.Equals(c.TeacherName, _selectedEntityName, StringComparison.OrdinalIgnoreCase))
-                        && c.Day == d && c.Hour == h);
-                }
+                cellLookup.TryGetValue((d, h), out var cell);
 
                 var cellBorder = new Border
                 {
@@ -587,16 +661,10 @@ public partial class TimetableMainControl : UserControl
 
                 if (cell != null)
                 {
-                    // DOLU DERS KARTI (aSc Renkli Stil)
-                    Color color = Colors.DodgerBlue;
-                    try
-                    {
-                        color = (Color)ColorConverter.ConvertFromString(cell.SubjectColor);
-                    }
-                    catch { }
-
-                    cellBorder.Background = new SolidColorBrush(color);
-                    originalBorderBrush = new SolidColorBrush(Color.FromArgb(200, color.R, color.G, color.B));
+                    // DOLU DERS KARTI (aSc Renkli Stil - Önbellekli Fırça)
+                    var cardBrush = GetCachedBrush(cell.SubjectColor, Brushes.DodgerBlue);
+                    cellBorder.Background = cardBrush;
+                    originalBorderBrush = cardBrush;
                     cellBorder.BorderBrush = originalBorderBrush;
 
                     var cellGrid = new Grid();
@@ -665,7 +733,7 @@ public partial class TimetableMainControl : UserControl
                     lockBadge.MouseLeftButtonDown += (s, e) =>
                     {
                         e.Handled = true; // Manuel pencere açılmasını engeller
-                        var preSol = SnapshotService.CloneSolution(_data.Solution);
+                        var preSol = SnapshotService.CloneSolution(_data.Solution ?? new List<ScheduleCell>());
                         var preCr = SnapshotService.CloneCourses(_data.Courses);
                         currentCell.IsLocked = !currentCell.IsLocked;
                         _history.PushState($"Ders {(currentCell.IsLocked ? "Kilitlendi" : "Kilidi Açıldı")} ({currentCell.SubjectName})", preSol, preCr);
@@ -688,7 +756,7 @@ public partial class TimetableMainControl : UserControl
                     };
                     miLock.Click += (s, e) =>
                     {
-                        var preSol = SnapshotService.CloneSolution(_data.Solution);
+                        var preSol = SnapshotService.CloneSolution(_data.Solution ?? new List<ScheduleCell>());
                         var preCr = SnapshotService.CloneCourses(_data.Courses);
                         currentCell.IsLocked = !currentCell.IsLocked;
                         _history.PushState($"Ders {(currentCell.IsLocked ? "Kilitlendi" : "Kilidi Açıldı")} ({currentCell.SubjectName})", preSol, preCr);
@@ -1378,14 +1446,16 @@ public partial class TimetableMainControl : UserControl
         if (BtnSolveAlternativeQuick != null) BtnSolveAlternativeQuick.IsEnabled = true;
         BtnClearSchedule.IsEnabled = true;
 
-        if (progressDlg.IsCancelled)
+        var result = progressDlg.Result;
+
+        if (progressDlg.IsCancelled || (result != null && !result.Success && result.Message != null && result.Message.Contains("iptal edildi")))
         {
             TxtStatus.Text = "⚠️ Ders dağıtımı kullanıcı tarafından iptal edildi.";
             AddAiMessage("⚠️ Ders dağıtım işlemi iptal edildi. Mevcut çizelge korundu.");
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             return;
         }
 
-        var result = progressDlg.Result;
         if (result == null)
         {
             TxtStatus.Text = "✗ Ders dağıtımı tamamlanamadı.";
@@ -1411,13 +1481,27 @@ public partial class TimetableMainControl : UserControl
         else
         {
             TxtStatus.Text = "✗ Hata: Ders dağıtımı yapılamadı!";
-            var advisorDlg = new Views.DistributionAdvisorDialog(_data, result) { Owner = GetParentWindow() };
-            if (advisorDlg.ShowDialog() == true && advisorDlg.ShouldRetrySolve)
+            var advisorDlg = new Views.DistributionAdvisorDialog(_data, result, _aiService) { Owner = GetParentWindow() };
+            if (advisorDlg.ShowDialog() == true)
             {
-                TxtStatus.Text = "🪄 Önerilen esnek ayarlar uygulandı, yeniden dağıtılıyor...";
-                AddAiMessage("🪄 Akıllı Dağıtım Danışmanı önerisi uygulandı. Dersler yeniden dağıtılıyor...");
-                ExecuteSolve(isAlternative);
-                return;
+                if (advisorDlg.ShouldAcceptCurrentSchedule && result.Cells != null && result.Cells.Count > 0)
+                {
+                    _data.Solution = result.Cells;
+                    try { var snap = SnapshotService.CreateSnapshot(_data, "Kullanıcı Onaylı Mevcut Dağıtım"); } catch { }
+                    SaveCurrentProject(showNotification: false);
+                    TxtStatus.Text = $"✓ Ders dağıtımı mevcut haliyle ({result.Cells.Count} saat) kabul edildi ve yüklendi!";
+                    RenderTimetable();
+                    AddAiMessage($"📋 Dağıtım mevcut haliyle ({result.Cells.Count} saat) kabul edilerek programa aktarıldı ve kaydedildi.");
+                    ModernMessageBox.ShowSuccess($"Ders programı ({result.Cells.Count} saat) başarıyla yüklendi ve kaydedildi!", "Program Yüklendi", GetParentWindow());
+                    return;
+                }
+                else if (advisorDlg.ShouldRetrySolve)
+                {
+                    TxtStatus.Text = "🪄 Önerilen esnek ayarlar uygulandı, yeniden dağıtılıyor...";
+                    AddAiMessage("🪄 Akıllı Dağıtım Danışmanı önerisi uygulandı. Dersler yeniden dağıtılıyor...");
+                    ExecuteSolve(isAlternative);
+                    return;
+                }
             }
             else if (advisorDlg.ShouldOpenConstraints)
             {
@@ -1935,13 +2019,10 @@ public partial class TimetableMainControl : UserControl
             ModernMessageBox.ShowSuccess("Ders dağıtım verileri güvenle kaydedildi.", "Bilgi", GetParentWindow());
             return;
         }
-        var res = MessageBox.Show(
+        if (ModernMessageBox.AskYesNo(
             "DagitPro programından tamamen çıkmak istediğinize emin misiniz?\n(Mevcut ders dağıtımı otomatik olarak kaydedilecektir.)",
             "Programdan Çıkış",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (res == MessageBoxResult.Yes)
+            GetParentWindow()))
         {
             ExitApplicationCompletely();
         }
@@ -2473,20 +2554,12 @@ public partial class TimetableMainControl : UserControl
 
             foreach (var a in asgns)
             {
-                Brush brush = Brushes.DodgerBlue;
-                try
-                {
-                    if (!string.IsNullOrEmpty(a.SubjectColor))
-                        brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(a.SubjectColor));
-                }
-                catch { }
-
                 list.Add(new AssignedLessonCardViewModel
                 {
                     HeaderText = a.SubjectName,
                     SubText = $"👨‍🏫 {a.TeacherName}",
                     DetailText = $"{a.TotalHours} Saat • Blok: {a.BlockDistribution}",
-                    BorderBrushColor = brush
+                    BorderBrushColor = GetCachedBrush(a.SubjectColor, Brushes.DodgerBlue)
                 });
             }
         }
@@ -2502,20 +2575,12 @@ public partial class TimetableMainControl : UserControl
 
             foreach (var a in asgns)
             {
-                Brush brush = Brushes.DodgerBlue;
-                try
-                {
-                    if (!string.IsNullOrEmpty(a.SubjectColor))
-                        brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(a.SubjectColor));
-                }
-                catch { }
-
                 list.Add(new AssignedLessonCardViewModel
                 {
                     HeaderText = $"🏫 {a.ClassName} - {a.SubjectName}",
                     SubText = $"Haftalık: {a.TotalHours} Saat",
                     DetailText = $"Blok: {a.BlockDistribution}",
-                    BorderBrushColor = brush
+                    BorderBrushColor = GetCachedBrush(a.SubjectColor, Brushes.DodgerBlue)
                 });
             }
         }

@@ -107,13 +107,10 @@ public partial class TeacherBatchPreferenceDialog : Window
 
     private void BtnResetAllFreeDays_Click(object sender, RoutedEventArgs e)
     {
-        var res = MessageBox.Show(
+        if (ModernMessageBox.AskYesNo(
             "Tüm öğretmenlerin tanımlı boş gün tercihlerini sıfırlamak istediğinize emin misiniz?",
             "Boş Günleri Sıfırla",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (res == MessageBoxResult.Yes)
+            this))
         {
             foreach (var item in _allItems)
             {
@@ -127,24 +124,28 @@ public partial class TeacherBatchPreferenceDialog : Window
 
     private void BtnSuggestFreeDays_Click(object sender, RoutedEventArgs e)
     {
+        int nDays = _data.Constraints.DaysPerWeek > 0 ? _data.Constraints.DaysPerWeek : 5;
+        int nHours = _data.Constraints.HoursPerDay > 0 ? _data.Constraints.HoursPerDay : 7;
+        int maxCapacityFor1FreeDay = (nDays - 1) * nHours;
+
         int applied = 0;
         foreach (var item in _allItems)
         {
-            // Haftalık 21 saat ve altı dersi olan ve henüz boş günü olmayanlara "Mümkün Olan 1 Gün" öner
-            if (item.TotalHours <= 21 && item.Teacher.PreferredFreeDay == -1 && item.Teacher.FlexibleFreeDaysCount == 0)
+            // Haftalık ders saati fiziksel olarak 1 gün boş kalmaya yeten ve henüz boş günü olmayanlara "Mümkün Olan 1 Gün" öner
+            if (item.TotalHours <= maxCapacityFor1FreeDay && item.Teacher.PreferredFreeDay == -1 && item.Teacher.FlexibleFreeDaysCount == 0)
             {
                 item.Teacher.FlexibleFreeDaysCount = 1;
+                item.Teacher.MaxDaysPerWeek = nDays - 1;
                 item.NotifyChanges();
                 applied++;
             }
         }
 
         UpdateStats();
-        MessageBox.Show(
+        ModernMessageBox.ShowSuccess(
             $"{applied} öğretmen için haftada 'Mümkün Olan 1 Gün' esnek boş gün kuralı otomatik tanımlandı!",
             "Akıllı Boş Gün Önerisi",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+            this);
     }
 
     private void BtnSaveAndClose_Click(object sender, RoutedEventArgs e)
@@ -219,14 +220,30 @@ public class TeacherBatchItem : INotifyPropertyChanged
             if (string.IsNullOrEmpty(value) || value == "Yok")
             {
                 Teacher.FlexibleFreeDaysCount = 0;
+                Teacher.MaxDaysPerWeek = 5;
             }
             else
             {
                 var digits = new string(value.Where(char.IsDigit).ToArray());
-                if (int.TryParse(digits, out int c))
+                if (int.TryParse(digits, out int c) && c > 0)
                 {
+                    int allowedDays = 5 - c;
+                    int maxCap = allowedDays * 7;
+
+                    if (TotalHours > maxCap)
+                    {
+                        ModernMessageBox.ShowWarning(
+                            $"{Teacher.Name} öğretmeninin haftalık {TotalHours} saat dersi bulunmaktadır.\n\n" +
+                            $"{c} gün boş gün verildiğinde kalan {allowedDays} günde (günde maksimum 7 saatten) en fazla {maxCap} saat ders verilebilir.\n\n" +
+                            $"{TotalHours} saat ders {allowedDays} güne sığamayacağı için bu öğretmene {c} gün boş gün verilemez!",
+                            "Fiziksel Kapasite Yetersiz");
+                        NotifyChanges();
+                        return;
+                    }
+
                     Teacher.FlexibleFreeDaysCount = c;
                     Teacher.PreferredFreeDay = -1;
+                    Teacher.MaxDaysPerWeek = Math.Max(1, 5 - c);
                 }
             }
             NotifyChanges();
