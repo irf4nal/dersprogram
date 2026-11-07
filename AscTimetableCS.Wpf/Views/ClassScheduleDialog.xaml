@@ -92,7 +92,6 @@
         <!-- ==================== ALT HIZLI EYLEM BUTONLARI ==================== -->
         <Border Grid.Row="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="BtnCompactGaps" Content="🧹 Boşlukları Kapat" Style="{StaticResource ActionButton}" Background="#0284C7" Click="BtnCompactGaps_Click"/>
                 <Button x:Name="BtnBalanceDaily" Content="⚖️ Günlük Yükü Göster" Style="{StaticResource ActionButton}" Background="#4F46E5" Click="BtnBalanceDaily_Click"/>
                 <Button x:Name="BtnToggleLockAll" Content="🔒 Tüm Dersleri Kilitle / Aç" Style="{StaticResource ActionButton}" Background="#7C3AED" Click="BtnToggleLockAll_Click"/>
                 <Button x:Name="BtnPrint" Content="🖨️ Yazdır / Rapor" Style="{StaticResource ActionButton}" Background="#059669" Click="BtnPrint_Click"/>

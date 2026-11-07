@@ -1,8 +1,8 @@
 <Window x:Class="AscTimetableCS.Wpf.Views.GapCompactOptionsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="🧹 Akıllı Boşluk (Pencere) Kapatma"
-        Height="420" Width="490"
+        Title="🧹 Akıllı Boşluk (Pencere) Kapatma Tercihi"
+        Height="590" Width="520"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -10,53 +10,182 @@
         FontFamily="Segoe UI">
 
     <Window.Resources>
-        <!-- Modern Radyo Buton Stili -->
-        <Style x:Key="ModernOptionRadio" TargetType="RadioButton">
-            <Setter Property="Margin" Value="0,5"/>
+        <!-- Renk Paleti -->
+        <SolidColorBrush x:Key="IndigoPrimary" Color="#4F46E5"/>
+        <SolidColorBrush x:Key="IndigoLight"   Color="#EEF2FF"/>
+        <SolidColorBrush x:Key="IndigoHover"   Color="#E0E7FF"/>
+        <SolidColorBrush x:Key="SlateText"     Color="#1E293B"/>
+        <SolidColorBrush x:Key="SlateMuted"    Color="#64748B"/>
+        <SolidColorBrush x:Key="SlateBorder"   Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="SlateBg"       Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="WhiteBg"       Color="#FFFFFF"/>
+
+        <!-- Seçenek Kartı Stili (RadioButton) -->
+        <Style x:Key="OptionCardStyle" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Padding" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource SlateText}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="RootBorder"
-                                Background="White"
-                                BorderBrush="#CBD5E1"
+                        <Border x:Name="CardBorder"
+                                Background="{StaticResource WhiteBg}"
+                                BorderBrush="{StaticResource SlateBorder}"
                                 BorderThickness="1.5"
-                                CornerRadius="8"
+                                CornerRadius="10"
                                 Padding="14,10">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="26"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <Border x:Name="RadioCircle"
-                                        Width="20" Height="20"
-                                        CornerRadius="10"
-                                        BorderBrush="#94A3B8"
-                                        BorderThickness="2"
-                                        Background="White"
-                                        VerticalAlignment="Center">
-                                    <Ellipse x:Name="InnerDot"
+                                <!-- Özel Radio Circle -->
+                                <Grid Width="22" Height="22" VerticalAlignment="Center">
+                                    <Ellipse x:Name="OuterCircle"
+                                             Stroke="{StaticResource SlateBorder}"
+                                             StrokeThickness="2"
+                                             Fill="Transparent"/>
+                                    <Ellipse x:Name="InnerCircle"
                                              Width="10" Height="10"
-                                             Fill="#4F46E5"
+                                             Fill="{StaticResource IndigoPrimary}"
                                              Visibility="Collapsed"/>
-                                </Border>
+                                </Grid>
 
+                                <!-- İçerik -->
                                 <ContentPresenter Grid.Column="1"
-                                                  Margin="10,0,0,0"
+                                                  Margin="12,0,0,0"
                                                   VerticalAlignment="Center"/>
+
+                                <!-- Saat Göstergesi Rozeti -->
+                                <Border x:Name="HourBadge"
+                                        Grid.Column="2"
+                                        Background="#F1F5F9"
+                                        CornerRadius="6"
+                                        Padding="10,4"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="HourText"
+                                               Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                               FontSize="12"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource SlateMuted}"/>
+                                </Border>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="#818CF8"/>
-                                <Setter TargetName="RootBorder" Property="Background" Value="#F5F3FF"/>
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{StaticResource IndigoHover}"/>
+                                <Setter TargetName="CardBorder" Property="Background" Value="{StaticResource IndigoLight}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="#4F46E5"/>
-                                <Setter TargetName="RootBorder" Property="Background" Value="#EEF2FF"/>
-                                <Setter TargetName="RadioCircle" Property="BorderBrush" Value="#4F46E5"/>
-                                <Setter TargetName="InnerDot" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{StaticResource IndigoPrimary}"/>
+                                <Setter TargetName="CardBorder" Property="Background" Value="{StaticResource IndigoLight}"/>
+                                <Setter TargetName="OuterCircle" Property="Stroke" Value="{StaticResource IndigoPrimary}"/>
+                                <Setter TargetName="InnerCircle" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="HourBadge" Property="Background" Value="{StaticResource IndigoPrimary}"/>
+                                <Setter TargetName="HourText" Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Stepper Buton Stili -->
+        <Style x:Key="StepperButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="40"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource IndigoPrimary}"/>
+            <Setter Property="Background" Value="{StaticResource IndigoLight}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BdBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BdBorder" Property="Background" Value="{StaticResource IndigoHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BdBorder" Property="Background" Value="{StaticResource IndigoPrimary}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BdBorder" Property="Background" Value="#F1F5F9"/>
+                                <Setter Property="Foreground" Value="#CBD5E1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Birincil Buton -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="20,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{StaticResource IndigoPrimary}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#4338CA"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#3730A3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- İkincil Buton -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="20,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource SlateText}"/>
+            <Setter Property="Background" Value="{StaticResource WhiteBg}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{StaticResource SlateBorder}"
+                                BorderThickness="1.5"
+                                CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="{StaticResource SlateBg}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="{StaticResource IndigoLight}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -71,58 +200,94 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Başlık -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
-            <Border Width="40" Height="40" CornerRadius="20" Background="#EEF2FF" Margin="0,0,12,0">
-                <TextBlock Text="🧹" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border Width="42" Height="42" CornerRadius="21" Background="#EEF2FF" Margin="0,0,12,0">
+                <TextBlock Text="🧹" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="Akıllı Boşluk (Pencere) Kapatma" FontSize="16" FontWeight="Bold" Foreground="#1E293B"/>
-                <TextBlock Text="Çapraz ders takası ile boşlukları azaltır" FontSize="11.5" Foreground="#64748B"/>
+                <TextBlock Text="Akıllı Boşluk (Pencere) Kapatma" FontSize="16" FontWeight="Bold" Foreground="{StaticResource SlateText}"/>
+                <TextBlock Text="Dersler arasında günde en fazla kaç saat boşluk olsun?" FontSize="12" Foreground="{StaticResource SlateMuted}"/>
             </StackPanel>
         </StackPanel>
 
         <!-- Bilgilendirme Kutusu -->
-        <Border Grid.Row="1" Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,14">
+        <Border Grid.Row="1" Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
             <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="#166534" LineHeight="16">
-                💡 <Run FontWeight="Bold">Güvenli Takas Prensibi:</Run> Boşluğu kapatmak için diğer öğretmenlerin o sınıftaki dersleriyle otomatik takas denenir. Belirlediğiniz boşluk sınırı, takas edilen <Run FontWeight="Bold">hiçbir öğretmende asla aşılmaz.</Run>
+                💡 <Run FontWeight="Bold">Güvenli Takas Kuralı:</Run> Boşluğu kapatmak için diğer öğretmenlerin dersleriyle değişim denenir. Belirlediğiniz boşluk sınırı, takas yapılan <Run FontWeight="Bold">diğer hiçbir öğretmende asla aşılmaz.</Run>
             </TextBlock>
         </Border>
 
-        <!-- Seçenekler -->
-        <StackPanel Grid.Row="2" VerticalAlignment="Top">
-            <TextBlock Text="Dersler arasında günde en fazla kaç saat boşluk olsun?" FontSize="12.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,8"/>
+        <!-- Seçenek Kartları Listesi -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,0,0,12">
+            <StackPanel>
+                <RadioButton x:Name="Opt0" GroupName="GapOptions" Style="{StaticResource OptionCardStyle}" Tag="0 Saat" Checked="Option_Checked">
+                    <StackPanel>
+                        <TextBlock Text="0 Saat — Sıfır Boşluk (Kesintisiz Blok)" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Dersler ardışık yerleşir, gün içinde hiç boş ders bırakılmaz." FontSize="11" Foreground="{StaticResource SlateMuted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </RadioButton>
 
-            <RadioButton x:Name="RbZero" Style="{StaticResource ModernOptionRadio}">
-                <StackPanel>
-                    <TextBlock Text="0 Saat (Sıfır Boşluk / Blok Program)" FontWeight="Bold" FontSize="12.5" Foreground="#1E293B"/>
-                    <TextBlock Text="Dersler arasında kesinlikle hiç boş saat kalmasın, tamamen ardışık olsun." FontSize="11" Foreground="#64748B" Margin="0,2,0,0"/>
-                </StackPanel>
-            </RadioButton>
+                <RadioButton x:Name="Opt1" GroupName="GapOptions" Style="{StaticResource OptionCardStyle}" Tag="1 Saat" Checked="Option_Checked">
+                    <StackPanel>
+                        <TextBlock Text="En Fazla 1 Saat Boşluk (Önerilen)" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Dersler arasında en fazla 1 saatlik tek bir dinlenme/hazırlık penceresi olabilir." FontSize="11" Foreground="{StaticResource SlateMuted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </RadioButton>
 
-            <RadioButton x:Name="RbOne" Style="{StaticResource ModernOptionRadio}" IsChecked="True">
-                <StackPanel>
-                    <TextBlock Text="En Fazla 1 Saat Boşluk (Önerilen)" FontWeight="Bold" FontSize="12.5" Foreground="#1E293B"/>
-                    <TextBlock Text="İki ders arasında en fazla 1 saatlik tek bir dinlenme/hazırlık penceresi olabilir." FontSize="11" Foreground="#64748B" Margin="0,2,0,0"/>
-                </StackPanel>
-            </RadioButton>
+                <RadioButton x:Name="Opt2" GroupName="GapOptions" Style="{StaticResource OptionCardStyle}" Tag="2 Saat" Checked="Option_Checked">
+                    <StackPanel>
+                        <TextBlock Text="En Fazla 2 Saat Boşluk" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Günde dersler arasında en fazla 2 saatlik boşluğa müsaade edilir." FontSize="11" Foreground="{StaticResource SlateMuted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </RadioButton>
 
-            <RadioButton x:Name="RbTwo" Style="{StaticResource ModernOptionRadio}">
-                <StackPanel>
-                    <TextBlock Text="En Fazla 2 Saat Boşluk" FontWeight="Bold" FontSize="12.5" Foreground="#1E293B"/>
-                    <TextBlock Text="Günde en fazla 2 saatlik boşluğa kadar müsaade edilir." FontSize="11" Foreground="#64748B" Margin="0,2,0,0"/>
+                <RadioButton x:Name="Opt3" GroupName="GapOptions" Style="{StaticResource OptionCardStyle}" Tag="3 Saat" Checked="Option_Checked">
+                    <StackPanel>
+                        <TextBlock Text="En Fazla 3 Saat Boşluk" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Günde dersler arasında en fazla 3 saatlik boşluğa müsaade edilir." FontSize="11" Foreground="{StaticResource SlateMuted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </RadioButton>
+
+                <RadioButton x:Name="Opt4" GroupName="GapOptions" Style="{StaticResource OptionCardStyle}" Tag="4 Saat" Checked="Option_Checked">
+                    <StackPanel>
+                        <TextBlock Text="En Fazla 4 Saat Boşluk" FontSize="13.5" FontWeight="Bold"/>
+                        <TextBlock Text="Geniş aralıklı ders düzeni; en fazla 4 saate kadar boşluk korunur." FontSize="11" Foreground="{StaticResource SlateMuted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </RadioButton>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Özel Sayı Seçici (Stepper) -->
+        <Border Grid.Row="3" Background="{StaticResource WhiteBg}" BorderBrush="{StaticResource SlateBorder}" BorderThickness="1.5" CornerRadius="10" Padding="14,10" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="Hassas / Özel Değer Belirleme" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource SlateText}"/>
+                    <TextBlock Text="İstediğiniz saati [+] ve [-] butonları ile doğrudan ayarlayabilirsiniz." FontSize="11" Foreground="{StaticResource SlateMuted}" Margin="0,2,0,0"/>
                 </StackPanel>
-            </RadioButton>
-        </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnDecrease" Style="{StaticResource StepperButtonStyle}" Content="−" Click="BtnDecrease_Click"/>
+                    <Border Background="{StaticResource IndigoLight}" CornerRadius="8" MinWidth="60" Height="40" Margin="8,0">
+                        <TextBlock x:Name="TxtCustomValue" Text="1" FontSize="17" FontWeight="Bold" Foreground="{StaticResource IndigoPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <Button x:Name="BtnIncrease" Style="{StaticResource StepperButtonStyle}" Content="+" Click="BtnIncrease_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
 
         <!-- Alt Butonlar -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="İptal" Width="100" Height="36" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" 
-                    Foreground="#475569" FontSize="12" FontWeight="SemiBold" Cursor="Hand" Margin="0,0,8,0" Click="BtnCancel_Click"/>
-            <Button Content="🚀 Boşlukları Kapat" Width="160" Height="36" Background="#4F46E5" BorderThickness="0" 
-                    Foreground="White" FontSize="12.5" FontWeight="Bold" Cursor="Hand" Click="BtnApply_Click"/>
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="İptal" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" IsCancel="True" Click="BtnCancel_Click"/>
+            <Button Content="🚀 Boşlukları Kapat" Style="{StaticResource PrimaryButtonStyle}" IsDefault="True" Click="BtnApply_Click"/>
         </StackPanel>
     </Grid>
 </Window>
