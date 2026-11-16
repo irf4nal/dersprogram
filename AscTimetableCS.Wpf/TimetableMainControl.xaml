@@ -131,7 +131,7 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="DagitPro" Foreground="White" FontSize="16" FontWeight="Bold"/>
-                            <TextBlock Text="Akıllı Ders Dağıtım Sistemi" Foreground="#94A3B8" FontSize="10"/>
+                            <TextBlock Text="v1.1.0 • Akıllı Ders Dağıtım Sistemi" Foreground="#94A3B8" FontSize="10"/>
                         </StackPanel>
                     </StackPanel>
 
